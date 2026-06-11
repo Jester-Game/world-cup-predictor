@@ -1,0 +1,25 @@
+date,bet,model_p,best_price,implied_p,edge,ev_per_$25,qtr_kelly_$1k
+2026-06-11,Mexico win,0.6769,1.44,0.6944,-0.0252,-0.63,0.0
+2026-06-11,Mexico-South Africa draw,0.2234,4.6,0.2174,0.0277,0.69,1.93
+2026-06-11,South Africa win,0.0996,9.35,0.107,-0.0683,-1.71,0.0
+2026-06-12,Canada win,0.6052,1.83,0.5464,0.1075,2.69,32.38
+2026-06-12,Canada-Bosnia and Herzegovina draw,0.2595,3.68,0.2717,-0.045,-1.12,0.0
+2026-06-12,Bosnia and Herzegovina win,0.1353,4.8,0.2083,-0.3506,-8.77,0.0
+2026-06-13,Brazil win,0.333,1.69,0.5917,-0.4372,-10.93,0.0
+2026-06-13,Brazil-Morocco draw,0.341,3.9,0.2564,0.3299,8.25,28.44
+2026-06-13,Morocco win,0.326,5.8,0.1724,0.8908,22.27,46.39
+2026-06-13,Qatar win,0.0276,17.0,0.0588,-0.53,-13.25,0.0
+2026-06-13,Qatar-Switzerland draw,0.0798,7.05,0.1418,-0.4376,-10.94,0.0
+2026-06-13,Switzerland win,0.8926,1.24,0.8065,0.1068,2.67,111.24
+outright,Argentina champion,0.2513,10.5,0.0952,1.6387,40.97,43.12
+outright,Spain champion,0.158,5.5,0.1818,-0.1307,-3.27,0.0
+outright,England champion,0.0758,8.0,0.125,-0.3936,-9.84,0.0
+outright,France champion,0.0602,6.0,0.1667,-0.6385,-15.96,0.0
+outright,Brazil champion,0.056,10.5,0.0952,-0.412,-10.3,0.0
+outright,Portugal champion,0.0495,9.0,0.1111,-0.5545,-13.86,0.0
+outright,Colombia champion,0.0433,41.0,0.0244,0.7773,19.43,4.86
+outright,Morocco champion,0.0357,51.0,0.0196,0.8232,20.58,4.12
+outright,Germany champion,0.0348,15.0,0.0667,-0.478,-11.95,0.0
+outright,Ecuador champion,0.0316,101.0,0.0099,2.1916,54.79,5.48
+outright,Japan champion,0.0314,56.0,0.0179,0.7584,18.96,3.45
+outright,Netherlands champion,0.0309,21.0,0.0476,-0.3511,-8.78,0.0
