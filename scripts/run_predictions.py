@@ -1,0 +1,305 @@
+"""octopaul official forecast: Monte Carlo over the full 2026 World Cup.
+
+Pipeline: Elo through today + time-decayed Dixon-Coles, then --sims full
+tournament simulations (group stage -> Annexe C thirds allocation -> R32 ->
+... -> final), writing predictions/<UTC-ISO-minutes>/.
+
+Modeling choices, stated honestly:
+- Group matches are sampled from DC score matrices (truncated at 10 goals and
+  renormalized). Neutrality and host home advantage come from the martj42
+  fixture rows' neutral column, so the host nations' own group games carry
+  home advantage.
+- Knockout matches are treated as NEUTRAL: martj42 carries fixture rows for
+  the group stage only, so a host reaching the knockouts gets no home
+  advantage there (per assignment: neutral=True where no fixture row exists).
+- Knockout 90-minute draws are resolved by one Bernoulli draw with p = the
+  Elo expected score of the bracket-home side (neutral). This Elo-weighted
+  coin stands in for extra time + penalties until a real match engine lands.
+- Already-played 2026 group results are used verbatim instead of sampled, so
+  mid-tournament re-runs stay honest (none played for the first run).
+- The third-place playoff (match 103) is not simulated; it affects no
+  reported probability.
+- p_advance_r32 = reached the round of 32; p_r16/p_qf/p_sf/p_final = reached
+  that round; p_champion = won the final. Monotone by construction.
+- "Next 72h" for match_probs_upcoming.csv is date-granular (martj42 fixture
+  rows carry no kickoff time): matches dated today through today+2.
+"""
+
+import argparse
+import datetime as dt
+import json
+import subprocess
+import time
+
+import numpy as np
+import polars as pl
+
+from octopaul.config import PREDICTIONS, PROJECT_ROOT
+from octopaul.ingest import results as results_mod
+from octopaul.models import dixon_coles
+from octopaul.models.elo import compute_elo, expected_score
+from octopaul.tournament import bracket
+from octopaul.tournament.groups import settle_group
+from octopaul.tournament.names import group_teams
+
+STAGES = ("advance_r32", "r16", "qf", "sf", "final", "champion")
+MAX_GOALS = 10
+N_SIDE = MAX_GOALS + 1
+
+
+def _win_stage(match_no: int) -> str:
+    """Stage a team REACHES by winning knockout match `match_no`."""
+    if match_no <= bracket.R32_LAST:
+        return "r16"
+    if match_no <= 96:
+        return "qf"
+    if match_no <= 100:
+        return "sf"
+    if match_no <= 102:
+        return "final"
+    return "champion"
+
+
+def load_inputs(today: dt.date | None = None) -> dict:
+    if today is None:
+        today = dt.datetime.now(dt.timezone.utc).date()
+    res = results_mod.load_results()
+    data_cutoff = results_mod.played(res).filter(pl.col("date") <= today)["date"].max()
+
+    elo_df = compute_elo(res, through=today)
+    elo = dict(zip(elo_df["team"].to_list(), elo_df["elo"].to_list()))
+    dc = dixon_coles.fit(res, through=today)
+
+    teams_by_group = group_teams(results=res)
+    team_to_group = {t: g for g, ts in teams_by_group.items() for t in ts}
+    missing = sorted(
+        t for t in team_to_group if t not in elo or t not in dc._index
+    )
+    if missing:
+        raise ValueError(f"World Cup teams absent from fitted models: {missing}")
+
+    wc = res.filter(
+        (pl.col("tournament") == "FIFA World Cup") & (pl.col("date") >= pl.date(2026, 6, 1))
+    )
+    fixtures = []
+    for row in wc.iter_rows(named=True):
+        gh, ga = team_to_group.get(row["home_team"]), team_to_group.get(row["away_team"])
+        if gh is None or ga is None or gh != ga:
+            raise ValueError(
+                f"fixture {row['home_team']} v {row['away_team']} does not sit in one group"
+            )
+        fixtures.append(
+            {
+                "group": gh,
+                "date": row["date"],
+                "home": row["home_team"],
+                "away": row["away_team"],
+                "neutral": row["neutral"],
+                "hg": row["home_score"],
+                "ag": row["away_score"],
+            }
+        )
+    per_group = {g: sum(f["group"] == g for f in fixtures) for g in teams_by_group}
+    if any(n != 6 for n in per_group.values()):
+        raise ValueError(f"expected 6 fixtures per group, got {per_group}")
+
+    return {
+        "today": today,
+        "data_cutoff": data_cutoff,
+        "elo": elo,
+        "dc": dc,
+        "teams_by_group": teams_by_group,
+        "fixtures": fixtures,
+    }
+
+
+def simulate(inputs: dict, n_sims: int, seed: int) -> dict[str, dict[str, int]]:
+    """Counts of sims in which each team reached each stage."""
+    rng = np.random.default_rng(seed)
+    dc = inputs["dc"]
+    elo = inputs["elo"]
+    teams_by_group = inputs["teams_by_group"]
+
+    cum_cache: dict[tuple[str, str, bool], np.ndarray] = {}
+
+    def cum(home: str, away: str, neutral: bool) -> np.ndarray:
+        key = (home, away, neutral)
+        c = cum_cache.get(key)
+        if c is None:
+            c = dc.score_matrix(home, away, neutral, MAX_GOALS).ravel().cumsum()
+            c[-1] = 1.0
+            cum_cache[key] = c
+        return c
+
+    elo_cache: dict[tuple[str, str], float] = {}
+
+    def elo_p(home: str, away: str) -> float:
+        key = (home, away)
+        p = elo_cache.get(key)
+        if p is None:
+            p = expected_score(elo[home], elo[away], neutral=True)
+            elo_cache[key] = p
+        return p
+
+    fixed = [f for f in inputs["fixtures"] if f["hg"] is not None]
+    open_fx = [f for f in inputs["fixtures"] if f["hg"] is None]
+    draws = np.empty((len(open_fx), n_sims), dtype=np.int64)
+    for k, f in enumerate(open_fx):
+        draws[k] = np.searchsorted(cum(f["home"], f["away"], f["neutral"]), rng.random(n_sims))
+
+    template = bracket.knockout_template()
+    ko_after_r32 = [
+        (no, int(l1[1:]), int(l2[1:]))
+        for no, (l1, l2) in sorted(template.items())
+        if no > bracket.R32_LAST and no != 103
+    ]
+    counts = {t: dict.fromkeys(STAGES, 0) for ts in teams_by_group.values() for t in ts}
+
+    for s in range(n_sims):
+        per_group: dict[str, list] = {g: [] for g in teams_by_group}
+        for f in fixed:
+            per_group[f["group"]].append((f["home"], f["away"], f["hg"], f["ag"]))
+        for k, f in enumerate(open_fx):
+            idx = draws[k, s]
+            per_group[f["group"]].append((f["home"], f["away"], idx // N_SIDE, idx % N_SIDE))
+        standings = {
+            g: settle_group(per_group[g], teams_by_group[g], rng) for g in teams_by_group
+        }
+        r32 = {no: (t1, t2) for no, t1, t2 in bracket.resolve_r32(standings, rng)}
+
+        winners: dict[int, str] = {}
+        for no in r32:
+            counts[r32[no][0]]["advance_r32"] += 1
+            counts[r32[no][1]]["advance_r32"] += 1
+        for no, ref1, ref2 in [(no, no, no) for no in r32] + ko_after_r32:
+            home, away = r32[no] if no <= bracket.R32_LAST else (winners[ref1], winners[ref2])
+            idx = int(np.searchsorted(cum(home, away, True), rng.random()))
+            hg, ag = idx // N_SIDE, idx % N_SIDE
+            if hg != ag:
+                won = home if hg > ag else away
+            else:
+                won = home if rng.random() < elo_p(home, away) else away
+            winners[no] = won
+            counts[won][_win_stage(no)] += 1
+    return counts
+
+
+def tournament_probs(counts: dict[str, dict[str, int]], n_sims: int) -> pl.DataFrame:
+    rows = [
+        {"team": t, **{f"p_{s}": c[s] / n_sims for s in STAGES}} for t, c in counts.items()
+    ]
+    return pl.DataFrame(rows).sort(
+        ["p_champion", "p_final", "p_advance_r32", "team"],
+        descending=[True, True, True, False],
+    )
+
+
+def sanity_check(probs: pl.DataFrame) -> None:
+    if abs(probs["p_champion"].sum() - 1.0) > 0.001:
+        raise ValueError(f"p_champion sums to {probs['p_champion'].sum()}, not 1")
+    cols = [f"p_{s}" for s in STAGES]
+    for c in cols:
+        if probs[c].min() < 0.0 or probs[c].max() > 1.0:
+            raise ValueError(f"{c} outside [0, 1]")
+    for hi, lo in zip(cols, cols[1:]):
+        bad = probs.filter(pl.col(hi) < pl.col(lo))
+        if bad.height:
+            raise ValueError(f"{hi} < {lo} for {bad['team'].to_list()}")
+
+
+def upcoming_match_probs(inputs: dict) -> pl.DataFrame:
+    dc, elo, today = inputs["dc"], inputs["elo"], inputs["today"]
+    rows = []
+    for f in inputs["fixtures"]:
+        if f["hg"] is not None or not (today <= f["date"] <= today + dt.timedelta(days=2)):
+            continue
+        p_h, p_d, p_a = dc.outcome_probs(f["home"], f["away"], f["neutral"])
+        rows.append(
+            {
+                "date": f["date"],
+                "home": f["home"],
+                "away": f["away"],
+                "dc_p_home": p_h,
+                "dc_p_draw": p_d,
+                "dc_p_away": p_a,
+                "elo_p_home_win": expected_score(elo[f["home"]], elo[f["away"]], f["neutral"]),
+            }
+        )
+    return pl.DataFrame(rows).sort(["date", "home"])
+
+
+def _cmd(args: list[str]) -> str:
+    return subprocess.run(
+        args, capture_output=True, text=True, check=True, cwd=PROJECT_ROOT
+    ).stdout.strip()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--sims", type=int, default=20_000)
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+
+    inputs = load_inputs()
+    t0 = time.perf_counter()
+    counts = simulate(inputs, args.sims, args.seed)
+    sim_seconds = time.perf_counter() - t0
+
+    probs = tournament_probs(counts, args.sims)
+    sanity_check(probs)
+    upcoming = upcoming_match_probs(inputs)
+
+    now = dt.datetime.now(dt.timezone.utc)
+    out_dir = PREDICTIONS / now.strftime("%Y-%m-%dT%H:%MZ")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    probs.write_csv(out_dir / "tournament_probs.csv")
+    upcoming.write_csv(out_dir / "match_probs_upcoming.csv")
+
+    dc = inputs["dc"]
+    meta = {
+        "model": (
+            "Dixon-Coles (time-decayed, xi={:.4f}, trained on martj42 >= 2015) score "
+            "matrices for all matches; group stage settled with FIFA tiebreakers and "
+            "official Annexe C third-place allocation; knockouts neutral-ground, "
+            "90-minute draws resolved by an Elo-expected-score Bernoulli coin "
+            "(eloratings.net-style Elo through today)."
+        ).format(dc.xi),
+        "sims": args.sims,
+        "seed": args.seed,
+        "data_cutoff_date": str(inputs["data_cutoff"]),
+        "created_utc": _cmd(["date", "-u"]),
+        "git_head": _cmd(["git", "rev-parse", "HEAD"]),
+        "dixon_coles": {
+            "home_adv": dc.home_adv,
+            "rho": dc.rho,
+            "mu": dc.mu,
+            "n_train": dc.n_train,
+            "nll": dc.nll,
+        },
+        "sim_wall_clock_seconds": round(sim_seconds, 2),
+    }
+    (out_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+
+    print(f"wrote {out_dir}  ({args.sims} sims in {sim_seconds:.1f}s)\n")
+    print("top 10 by p_champion:")
+    for row in probs.head(10).iter_rows(named=True):
+        print(
+            f"  {row['team']:<15} champion {row['p_champion']:.3f}  "
+            f"final {row['p_final']:.3f}  SF {row['p_sf']:.3f}  R32 {row['p_advance_r32']:.3f}"
+        )
+    if upcoming.height:
+        lop = upcoming.with_columns(
+            pl.max_horizontal("dc_p_home", "dc_p_away").alias("fav_p")
+        ).sort("fav_p", descending=True)
+        print("\nmost lopsided fixtures in the next 72h:")
+        for row in lop.head(3).iter_rows(named=True):
+            fav, p = (
+                (row["home"], row["dc_p_home"])
+                if row["dc_p_home"] >= row["dc_p_away"]
+                else (row["away"], row["dc_p_away"])
+            )
+            print(f"  {row['date']}  {row['home']} v {row['away']}: {fav} {p:.3f}")
+
+
+if __name__ == "__main__":
+    main()

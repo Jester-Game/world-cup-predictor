@@ -1,0 +1,16 @@
+{
+  "model": "Dixon-Coles (time-decayed, xi=0.0018, trained on martj42 >= 2015) score matrices for all matches; group stage settled with FIFA tiebreakers and official Annexe C third-place allocation; knockouts neutral-ground, 90-minute draws resolved by an Elo-expected-score Bernoulli coin (eloratings.net-style Elo through today).",
+  "sims": 20000,
+  "seed": 42,
+  "data_cutoff_date": "2026-06-09",
+  "created_utc": "Thu Jun 11 07:55:47 UTC 2026",
+  "git_head": "82f943d630b11fe1d78dfb6af80b5e08fbcd4354",
+  "dixon_coles": {
+    "home_adv": 0.2167918753645836,
+    "rho": -0.07945423577073324,
+    "mu": 0.05529654335968129,
+    "n_train": 10665,
+    "nll": 1973.5335223170882
+  },
+  "sim_wall_clock_seconds": 4.29
+}

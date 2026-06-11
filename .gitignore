@@ -7,3 +7,4 @@ data/processed/*
 !data/processed/.gitkeep
 *.egg-info/
 dist/
+.env
