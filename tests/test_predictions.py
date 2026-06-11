@@ -1,12 +1,16 @@
 """names.py mapping + run_predictions.py simulation invariants."""
 
 import importlib.util
+import re
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 import pytest
 
 from octopaul.tournament import names
+
+SCORELINES_RE = re.compile(r"^\d+-\d+:\d+\.\d%(\|\d+-\d+:\d+\.\d%){2}$")
 
 POWERHOUSES = {
     "Spain", "Argentina", "France", "England", "Brazil",
@@ -28,6 +32,21 @@ def test_wc_team_map_resolves_all_48():
     assert mapping["USA"] == "United States"
     assert mapping["Bosnia & Herzegovina"] == "Bosnia and Herzegovina"
     assert mapping["Brazil"] == "Brazil"
+
+
+def test_to_martj42_external_feed_variants():
+    """ESPN / FIFA-official spellings resolve to martj42 names."""
+    assert names.to_martj42("Czechia") == "Czech Republic"
+    assert names.to_martj42("USA") == "United States"
+    assert names.to_martj42("Türkiye") == "Turkey"
+    assert names.to_martj42("Korea Republic") == "South Korea"
+    assert names.to_martj42("Côte d'Ivoire") == "Ivory Coast"
+    assert names.to_martj42("IR Iran") == "Iran"
+    assert names.to_martj42("Cabo Verde") == "Cape Verde"
+    assert names.to_martj42("Congo DR") == "DR Congo"
+    # already-martj42 names pass through untouched
+    assert names.to_martj42("South Korea") == "South Korea"
+    assert names.to_martj42("Scotland") == "Scotland"
 
 
 def test_wc_team_map_raises_listing_unresolved():
@@ -87,7 +106,8 @@ def test_upcoming_match_probs(sim_run):
     up = rp.upcoming_match_probs(inputs)
     assert up.height > 0
     assert up.columns == [
-        "date", "home", "away", "dc_p_home", "dc_p_draw", "dc_p_away", "elo_p_home_win"
+        "date", "home", "away", "dc_p_home", "dc_p_draw", "dc_p_away",
+        "elo_p_home_win", "top_scorelines", "p_over_2_5",
     ]
     sums = up.select(
         (pl.col("dc_p_home") + pl.col("dc_p_draw") + pl.col("dc_p_away"))
@@ -95,3 +115,28 @@ def test_upcoming_match_probs(sim_run):
     assert ((sums - 1.0).abs() < 1e-9).all()
     span = (up["date"].max() - up["date"].min()).days
     assert span <= 2
+    assert all(SCORELINES_RE.match(s) for s in up["top_scorelines"].to_list())
+    assert up["p_over_2_5"].min() >= 0.0 and up["p_over_2_5"].max() <= 1.0
+
+
+def test_top_scorelines_format_and_order():
+    rp = _load_script()
+    m = np.full((11, 11), 1e-6)
+    m[1, 0], m[2, 0], m[1, 1] = 0.154, 0.151, 0.101
+    out = rp.top_scorelines(m)
+    assert out == "1-0:15.4%|2-0:15.1%|1-1:10.1%"
+    assert SCORELINES_RE.match(out)
+
+
+def test_top_scorelines_deterministic_tiebreak():
+    rp = _load_script()
+    m = np.zeros((11, 11))
+    m[0, 1] = m[1, 0] = m[2, 2] = 0.2  # exact ties -> flattened order
+    assert rp.top_scorelines(m) == "0-1:20.0%|1-0:20.0%|2-2:20.0%"
+
+
+def test_p_over_2_5():
+    rp = _load_script()
+    m = np.zeros((11, 11))
+    m[0, 0], m[1, 1], m[2, 1], m[3, 2] = 0.4, 0.3, 0.2, 0.1  # totals 0,2,3,5
+    assert abs(rp.p_over(m, 2.5) - 0.3) < 1e-12

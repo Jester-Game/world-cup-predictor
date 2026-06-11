@@ -7,8 +7,15 @@ not a recommendation to wager money.
 
 Reads the newest predictions/<ts>/ artifacts and the newest odds snapshots;
 writes money_sheet.csv next to the predictions and prints both tables.
+
+Fixture matching: unordered (martj42-mapped) team pair, with the snapshot's
+UTC commence_time date allowed to sit +/-1 day from the prediction's
+(martj42, venue-local) date — late kickoffs in the Americas roll to the next
+UTC day. Each group-stage pair meets only once, so the tolerance cannot
+cross-match fixtures.
 """
 
+import datetime as dt
 import glob
 import json
 import sys
@@ -64,13 +71,14 @@ def main() -> int:
 
     rows = []
     for fx in mp.iter_rows(named=True):
+        fx_date = dt.date.fromisoformat(str(fx["date"]))
         game = next(
             (
                 g
                 for g in h2h
                 if {_to_martj42(g["home_team"]), _to_martj42(g["away_team"])}
                 == {fx["home"], fx["away"]}
-                and g["commence_time"][:10] == str(fx["date"])
+                and abs((dt.date.fromisoformat(g["commence_time"][:10]) - fx_date).days) <= 1
             ),
             None,
         )

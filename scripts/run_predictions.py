@@ -9,12 +9,23 @@ Modeling choices, stated honestly:
   renormalized). Neutrality and host home advantage come from the martj42
   fixture rows' neutral column, so the host nations' own group games carry
   home advantage.
-- Knockout matches are treated as NEUTRAL: martj42 carries fixture rows for
-  the group stage only, so a host reaching the knockouts gets no home
-  advantage there (per assignment: neutral=True where no fixture row exists).
+- Knockout venues are fixed per match number in the openfootball schedule, so
+  each knockout slot's host country is known in advance: the schedule's
+  ground (city) is joined to the stadium list's country_code. When a
+  simulated knockout participant IS that venue country's host nation
+  (Mexico / United States / Canada), the match is scored with neutral=False
+  and the host as the DC home side (sides swapped if the bracket had the host
+  as team2); all other knockout matches stay neutral. martj42 itself only
+  carries fixture rows (and hence neutral flags) for the group stage.
 - Knockout 90-minute draws are resolved by one Bernoulli draw with p = the
   Elo expected score of the bracket-home side (neutral). This Elo-weighted
-  coin stands in for extra time + penalties until a real match engine lands.
+  coin stands in for extra time + penalties until a real match engine lands;
+  it stays neutral even in host knockout matches (DC home advantage covers
+  the 90 minutes only).
+- match_probs_upcoming.csv adds top_scorelines (the 3 most likely scorelines
+  from the DC matrix, "1-0:15.4%|..." ) and p_over_2_5 (P[total goals >= 3]).
+  Both come from the same 10-goal-truncated, renormalized DC score matrix
+  the simulation samples from.
 - Already-played 2026 group results are used verbatim instead of sampled, so
   mid-tournament re-runs stay honest (none played for the first run).
 - The third-place playoff (match 103) is not simulated; it affects no
@@ -36,6 +47,7 @@ import polars as pl
 
 from octopaul.config import PREDICTIONS, PROJECT_ROOT
 from octopaul.ingest import results as results_mod
+from octopaul.ingest import schedule as schedule_mod
 from octopaul.models import dixon_coles
 from octopaul.models.elo import compute_elo, expected_score
 from octopaul.tournament import bracket
@@ -45,6 +57,31 @@ from octopaul.tournament.names import group_teams
 STAGES = ("advance_r32", "r16", "qf", "sf", "final", "champion")
 MAX_GOALS = 10
 N_SIDE = MAX_GOALS + 1
+HOST_BY_CC = {"mx": "Mexico", "us": "United States", "ca": "Canada"}
+
+
+def knockout_hosts() -> dict[int, str]:
+    """match_no (73-104) -> martj42 name of the venue country's host nation.
+
+    Knockout venues are fixed per match number in the openfootball schedule;
+    the schedule ground (city) joins load_stadiums() city -> country_code.
+    Raises if any knockout ground is missing from the stadium list.
+    """
+    stadiums = schedule_mod.load_stadiums()
+    cc_by_city = dict(zip(stadiums["city"].to_list(), stadiums["country_code"].to_list()))
+    hosts: dict[int, str] = {}
+    for idx, row in enumerate(schedule_mod.load_matches().iter_rows(named=True)):
+        match_no = idx + 1
+        if match_no < bracket.R32_FIRST:
+            continue
+        cc = cc_by_city.get(row["ground"])
+        if cc not in HOST_BY_CC:
+            raise ValueError(
+                f"knockout match {match_no}: ground {row['ground']!r} has no "
+                f"known host country (cc={cc!r})"
+            )
+        hosts[match_no] = HOST_BY_CC[cc]
+    return hosts
 
 
 def _win_stage(match_no: int) -> str:
@@ -110,6 +147,7 @@ def load_inputs(today: dt.date | None = None) -> dict:
         "dc": dc,
         "teams_by_group": teams_by_group,
         "fixtures": fixtures,
+        "ko_hosts": knockout_hosts(),
     }
 
 
@@ -119,6 +157,7 @@ def simulate(inputs: dict, n_sims: int, seed: int) -> dict[str, dict[str, int]]:
     dc = inputs["dc"]
     elo = inputs["elo"]
     teams_by_group = inputs["teams_by_group"]
+    ko_hosts = inputs["ko_hosts"]
 
     cum_cache: dict[tuple[str, str, bool], np.ndarray] = {}
 
@@ -173,7 +212,11 @@ def simulate(inputs: dict, n_sims: int, seed: int) -> dict[str, dict[str, int]]:
             counts[r32[no][1]]["advance_r32"] += 1
         for no, ref1, ref2 in [(no, no, no) for no in r32] + ko_after_r32:
             home, away = r32[no] if no <= bracket.R32_LAST else (winners[ref1], winners[ref2])
-            idx = int(np.searchsorted(cum(home, away, True), rng.random()))
+            host = ko_hosts.get(no)
+            if host == away:  # put the venue's host nation at DC home
+                home, away = away, home
+            neutral = home != host
+            idx = int(np.searchsorted(cum(home, away, neutral), rng.random()))
             hg, ag = idx // N_SIDE, idx % N_SIDE
             if hg != ag:
                 won = home if hg > ag else away
@@ -207,6 +250,23 @@ def sanity_check(probs: pl.DataFrame) -> None:
             raise ValueError(f"{hi} < {lo} for {bad['team'].to_list()}")
 
 
+def top_scorelines(matrix: np.ndarray, k: int = 3) -> str:
+    """k most likely scorelines from a DC score matrix: "1-0:15.4%|2-0:15.1%".
+
+    Probabilities come from the truncated, renormalized matrix; ties broken
+    by flattened (home-goals-major) order for determinism."""
+    flat = matrix.ravel()
+    order = np.argsort(-flat, kind="stable")[:k]
+    n = matrix.shape[1]
+    return "|".join(f"{i // n}-{i % n}:{flat[i]:.1%}" for i in order)
+
+
+def p_over(matrix: np.ndarray, line: float = 2.5) -> float:
+    """P[home goals + away goals > line] under the DC score matrix."""
+    totals = np.add.outer(np.arange(matrix.shape[0]), np.arange(matrix.shape[1]))
+    return float(matrix[totals > line].sum())
+
+
 def upcoming_match_probs(inputs: dict) -> pl.DataFrame:
     dc, elo, today = inputs["dc"], inputs["elo"], inputs["today"]
     rows = []
@@ -214,6 +274,7 @@ def upcoming_match_probs(inputs: dict) -> pl.DataFrame:
         if f["hg"] is not None or not (today <= f["date"] <= today + dt.timedelta(days=2)):
             continue
         p_h, p_d, p_a = dc.outcome_probs(f["home"], f["away"], f["neutral"])
+        m = dc.score_matrix(f["home"], f["away"], f["neutral"], MAX_GOALS)
         rows.append(
             {
                 "date": f["date"],
@@ -223,6 +284,8 @@ def upcoming_match_probs(inputs: dict) -> pl.DataFrame:
                 "dc_p_draw": p_d,
                 "dc_p_away": p_a,
                 "elo_p_home_win": expected_score(elo[f["home"]], elo[f["away"]], f["neutral"]),
+                "top_scorelines": top_scorelines(m),
+                "p_over_2_5": p_over(m, 2.5),
             }
         )
     return pl.DataFrame(rows).sort(["date", "home"])
@@ -260,9 +323,11 @@ def main() -> None:
         "model": (
             "Dixon-Coles (time-decayed, xi={:.4f}, trained on martj42 >= 2015) score "
             "matrices for all matches; group stage settled with FIFA tiebreakers and "
-            "official Annexe C third-place allocation; knockouts neutral-ground, "
-            "90-minute draws resolved by an Elo-expected-score Bernoulli coin "
-            "(eloratings.net-style Elo through today)."
+            "official Annexe C third-place allocation; knockouts neutral-ground "
+            "except when a venue-country host nation (per the fixed per-match "
+            "schedule venues) is playing, in which case the host gets DC home "
+            "advantage; 90-minute draws resolved by an Elo-expected-score "
+            "Bernoulli coin (eloratings.net-style Elo through today)."
         ).format(dc.xi),
         "sims": args.sims,
         "seed": args.seed,
