@@ -1,1 +1,2 @@
 prediction_ts,date,home,away,actual_score,outcome,brier,log_loss,rps,market_brier,market_log_loss,market_rps
+2026-06-11T07:55Z,2026-06-11,Mexico,South Africa,2-0,H,0.16422,0.390184,0.057151,0.167554,0.398807,0.060455
