@@ -286,7 +286,7 @@ def upcoming_match_probs(inputs: dict) -> pl.DataFrame:
                 "dc_p_home": p_h,
                 "dc_p_draw": p_d,
                 "dc_p_away": p_a,
-                "elo_p_home_win": expected_score(elo[f["home"]], elo[f["away"]], f["neutral"]),
+                "elo_expected_score": expected_score(elo[f["home"]], elo[f["away"]], f["neutral"]),
                 "top_scorelines": top_scorelines(m),
                 "p_over_2_5": p_over(m, 2.5),
             }
@@ -298,6 +298,88 @@ def _cmd(args: list[str]) -> str:
     return subprocess.run(
         args, capture_output=True, text=True, check=True, cwd=PROJECT_ROOT
     ).stdout.strip()
+
+
+def _md_table(df: pl.DataFrame, fmt: dict[str, str] | None = None) -> str:
+    fmt = fmt or {}
+    cols = df.columns
+    lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+    for row in df.iter_rows(named=True):
+        cells = [
+            fmt.get(c, "{}").format(row[c]) if row[c] is not None else ""
+            for c in cols
+        ]
+        lines.append("| " + " | ".join(str(c) for c in cells) + " |")
+    return "\n".join(lines)
+
+
+def write_formal_outputs(
+    out_dir, probs: pl.DataFrame, upcoming: pl.DataFrame, meta: dict
+) -> None:
+    """The formal forecast record: forecast.json (canonical, machine-readable)
+    and FORECAST.md (human-readable). Committed before kickoff, these are the
+    auditable artifacts; the CSVs remain for pipelines."""
+    upcoming_s = upcoming.with_columns(pl.col("date").cast(pl.Utf8))
+    (out_dir / "forecast.json").write_text(
+        json.dumps(
+            {
+                "meta": meta,
+                "tournament_probs": probs.to_dicts(),
+                "upcoming_matches": upcoming_s.to_dicts(),
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+
+    ledger_block = "No matches scored yet."
+    ledger_path = PREDICTIONS / "scores_ledger.csv"
+    if ledger_path.exists():
+        led = pl.read_csv(ledger_path)
+        if led.height:
+            mb = led["brier"].mean()
+            kb = led["market_brier"].drop_nulls().mean()
+            ledger_block = (
+                f"{led.height} matches scored. Model mean Brier **{mb:.4f}** vs "
+                f"market **{kb:.4f}** (lower is better; both scored on identical "
+                f"fixtures, market de-vigged)."
+            )
+
+    pct = "{:.1%}"
+    top = probs.head(12).select(
+        "team", "p_advance_r32", "p_qf", "p_sf", "p_final", "p_champion"
+    )
+    up = upcoming_s.select(
+        "date", "home", "away", "dc_p_home", "dc_p_draw", "dc_p_away",
+        "top_scorelines", "p_over_2_5",
+    )
+    md = f"""# octopaul forecast — {out_dir.name}
+
+`git {meta["git_head"][:10]}` · data through **{meta["data_cutoff_date"]}** · {meta["sims"]:,} simulations · seed {meta["seed"]}
+
+Model: {meta["model"]}
+
+## Tournament — top 12 by championship probability
+
+{_md_table(top, {"p_advance_r32": pct, "p_qf": pct, "p_sf": pct, "p_final": pct, "p_champion": pct})}
+
+## Upcoming matches (next 72h)
+
+{_md_table(up, {"dc_p_home": pct, "dc_p_draw": pct, "dc_p_away": pct, "p_over_2_5": pct})}
+
+## Track record
+
+{ledger_block}
+
+## Honest notes
+
+Probabilities are Monte Carlo estimates (s.e. ~0.3pp at p=25%). Knockout
+extra-time/penalties use an Elo-weighted coin pending the match engine.
+Player-level information is NOT yet wired in (pending ablation evidence).
+This file was committed to git before the listed kickoffs; the commit
+timestamp is the audit trail.
+"""
+    (out_dir / "FORECAST.md").write_text(md)
 
 
 def main() -> None:
@@ -347,6 +429,7 @@ def main() -> None:
         "sim_wall_clock_seconds": round(sim_seconds, 2),
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    write_formal_outputs(out_dir, probs, upcoming, meta)
 
     print(f"wrote {out_dir}  ({args.sims} sims in {sim_seconds:.1f}s)\n")
     print("top 10 by p_champion:")

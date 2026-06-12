@@ -107,7 +107,7 @@ def test_upcoming_match_probs(sim_run):
     assert up.height > 0
     assert up.columns == [
         "date", "home", "away", "dc_p_home", "dc_p_draw", "dc_p_away",
-        "elo_p_home_win", "top_scorelines", "p_over_2_5",
+        "elo_expected_score", "top_scorelines", "p_over_2_5",
     ]
     sums = up.select(
         (pl.col("dc_p_home") + pl.col("dc_p_draw") + pl.col("dc_p_away"))

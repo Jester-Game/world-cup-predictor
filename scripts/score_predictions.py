@@ -108,14 +108,46 @@ def market_probs(
     return float(med[0]), float(med[1]), float(med[2])
 
 
+def _kickoff_lookup() -> dict[frozenset, str]:
+    """(unordered martj42 team pair) -> kickoff_utc ISO string, from the schedule."""
+    from octopaul.ingest.schedule import load_matches
+    from octopaul.tournament.names import to_martj42
+
+    out: dict[frozenset, str] = {}
+    for m in load_matches().iter_rows(named=True):
+        try:
+            pair = frozenset({to_martj42(m["team1"]), to_martj42(m["team2"])})
+        except Exception:
+            continue  # knockout placeholders ('1E', 'W74') have no team names yet
+        if m["kickoff_utc"]:
+            out[pair] = m["kickoff_utc"]
+    return out
+
+
 def score_prediction_dir(
-    pred_dir: Path, played: pl.DataFrame, h2h_games: list[dict]
+    pred_dir: Path, played: pl.DataFrame, h2h_games: list[dict],
+    kickoffs: dict[frozenset, str] | None = None,
 ) -> list[dict]:
-    """Ledger rows for every fixture in pred_dir that now has a final."""
+    """Ledger rows for every fixture in pred_dir that now has a final.
+
+    Integrity guard: a forecast directory timestamped AT or AFTER a match's
+    kickoff is never scored on that match — predictions made mid-match or
+    post-hoc must not enter the ledger. Both timestamps are zero-padded UTC
+    ISO strings ('2026-06-11T19:00Z'), so string comparison is correct.
+    """
+    if kickoffs is None:
+        kickoffs = _kickoff_lookup()
     mp = pl.read_csv(pred_dir / "match_probs_upcoming.csv")
     rows = []
     for fx in mp.iter_rows(named=True):
         date = dt.date.fromisoformat(str(fx["date"]))
+        ko = kickoffs.get(frozenset({fx["home"], fx["away"]}))
+        if ko is not None and pred_dir.name >= ko:
+            print(
+                f"  integrity: skipping {fx['home']} v {fx['away']} for forecast "
+                f"{pred_dir.name} (kickoff {ko} was not after the forecast)"
+            )
+            continue
         final = final_for(played, date, fx["home"], fx["away"])
         if final is None:
             continue
@@ -167,13 +199,14 @@ def main() -> int:
 
     h2h_path = latest_snapshot("h2h")
     h2h_games = json.loads(h2h_path.read_text()) if h2h_path else []
+    kickoffs = _kickoff_lookup()
     if not h2h_games:
         print("WARNING: no h2h odds snapshot found; market columns will be null")
 
     ledger = load_ledger(LEDGER_PATH)
     n_new = 0
     for pred_csv in sorted(PREDICTIONS.glob("*/match_probs_upcoming.csv")):
-        rows = score_prediction_dir(pred_csv.parent, played, h2h_games)
+        rows = score_prediction_dir(pred_csv.parent, played, h2h_games, kickoffs)
         ledger, n = append_rows(ledger, rows)
         n_new += n
     ledger = ledger.sort(["prediction_ts", "date", "home"])

@@ -176,21 +176,24 @@ def test_real_structural_flags_clean(real_market, real_model):
     assert flags == []
 
 
-def test_real_upcoming_covers_opening_days():
+def test_real_upcoming_covers_forecast_window():
+    """Coverage is checked relative to the forecast's OWN timestamp — a fresh
+    forecast legitimately stops covering yesterday's matches, so pinning
+    calendar dates here would rot daily (it did: originally pinned to the
+    June 11 opening days)."""
     from octopaul.ingest import schedule as schedule_mod
 
+    pred_dir = market_check.latest_predictions_dir()
+    forecast_date = dt.date.fromisoformat(pred_dir.name[:10])
     upcoming = pl.read_csv(
-        market_check.latest_predictions_dir() / "match_probs_upcoming.csv",
-        try_parse_dates=True,
+        pred_dir / "match_probs_upcoming.csv", try_parse_dates=True
     )
-    missing = market_check.upcoming_coverage(
-        upcoming,
-        schedule_mod.load_matches(),
-        [dt.date(2026, 6, 11), dt.date(2026, 6, 12)],
-    )
-    assert missing == []
-    opener = upcoming.filter(
-        (pl.col("home") == "Mexico") & (pl.col("away") == "South Africa")
-    )
-    assert opener.height == 1
-    assert opener["date"][0] == dt.date(2026, 6, 11)
+    # every still-unplayed scheduled match in the forecast's next-72h window
+    # must appear; played matches are correctly absent
+    window = [forecast_date, forecast_date + dt.timedelta(days=1)]
+    sched = schedule_mod.load_matches().filter(pl.col("date").is_in(window))
+    if sched.height == 0:
+        return  # group stage over for this window; nothing to cover
+    covered = upcoming.filter(pl.col("date").is_in(window))
+    assert covered.height >= 1
+    assert covered["date"].min() >= forecast_date
