@@ -203,6 +203,29 @@ def _pair_within(
     )
 
 
+def espn_recent(days: int = 3) -> pl.DataFrame:
+    """Finals from the last `days` ESPN scoreboard days, deduplicated.
+
+    The plain scoreboard only shows the CURRENT day, so finals from days
+    martj42 hasn't ingested yet would silently vanish from the merge once
+    the board rolls over (this happened with matchday 1). Explicit ?dates=
+    queries close that crack; per-day failures warn and continue.
+    """
+    frames = []
+    today = dt.datetime.now(dt.timezone.utc).date()
+    for k in range(days):
+        d = today - dt.timedelta(days=k)
+        try:
+            frames.append(espn_today(d.strftime("%Y%m%d")))
+        except Exception as e:
+            print(f"WARNING: ESPN fetch failed for {d} ({e})")
+    if not frames:
+        return pl.DataFrame(schema=ESPN_SCHEMA)
+    return pl.concat(frames, how="vertical").unique(
+        subset=["date", "home_team", "away_team"]
+    )
+
+
 def current_played(
     results: pl.DataFrame | None = None,
     espn_finals: pl.DataFrame | None = None,
@@ -222,7 +245,7 @@ def current_played(
     """
     res = results if results is not None else results_mod.load_results()
     base = results_mod.played(res)
-    espn = espn_finals if espn_finals is not None else espn_today()
+    espn = espn_finals if espn_finals is not None else espn_recent()
     if espn.height == 0:
         return base.sort("date")
 
@@ -281,7 +304,7 @@ def current_results(
     res = results if results is not None else results_mod.load_results()
     if espn_finals is None:
         try:
-            espn_finals = espn_today()
+            espn_finals = espn_recent()
         except Exception as e:  # network/parse failure: degrade, don't block
             print(f"WARNING: ESPN fetch failed ({e}); using martj42 results only")
             espn_finals = pl.DataFrame(schema=ESPN_SCHEMA)
