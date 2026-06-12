@@ -18,6 +18,7 @@ from octopaul.ingest import schedule as schedule_mod
 _EXPLICIT = {
     # openfootball schedule namespace -> martj42
     "Bosnia & Herzegovina": "Bosnia and Herzegovina",
+    "Bosnia-Herzegovina": "Bosnia and Herzegovina",  # ESPN's hyphenated form
     "USA": "United States",
     # FIFA-official / odds-feed spellings -> martj42. The Odds API h2h+outright
     # snapshots of 2026-06-11 resolve fully with the two entries above (they
