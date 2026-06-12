@@ -10,6 +10,7 @@ Commands:
   show      latest tournament table, upcoming match probs, ledger summary
   daily     update -> predict -> score -> sheet, stopping at first failure
   scout     LLM intelligence officer: web-search injury/lineup news for a team
+  dashboard build dashboard/index.html from the latest artifacts and open it
 
 Run via: uv run octopaul <command>
 """
@@ -105,6 +106,7 @@ def cmd_daily(sims: int) -> int:
         ("predict", lambda: _script("run_predictions.py", "--sims", str(sims))),
         ("score", lambda: _script("score_predictions.py")),
         ("sheet", lambda: _script("money_sheet.py")),
+        ("dashboard", lambda: _script("build_dashboard.py")),
     ]
     for name, fn in steps:
         print(f"\n== {name} ==")
@@ -136,6 +138,7 @@ def main() -> None:
     p_daily.add_argument("--sims", type=int, default=20_000)
     p_scout = sub.add_parser("scout")
     p_scout.add_argument("team")
+    sub.add_parser("dashboard")
     args = parser.parse_args()
 
     dispatch = {
@@ -150,5 +153,6 @@ def main() -> None:
         "show": lambda: cmd_show(),
         "daily": lambda: cmd_daily(args.sims),
         "scout": lambda: cmd_scout(args.team),
+        "dashboard": lambda: (_script("build_dashboard.py") or subprocess.call(["open", str(PROJECT_ROOT / "dashboard" / "index.html")])),
     }
     sys.exit(dispatch[args.cmd]() or 0)
