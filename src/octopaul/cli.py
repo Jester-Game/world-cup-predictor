@@ -9,6 +9,7 @@ Commands:
   live      print the live ESPN scoreboard
   show      latest tournament table, upcoming match probs, ledger summary
   daily     update -> predict -> score -> sheet, stopping at first failure
+  scout     LLM intelligence officer: web-search injury/lineup news for a team
 
 Run via: uv run octopaul <command>
 """
@@ -84,6 +85,20 @@ def cmd_show() -> int:
     return 0
 
 
+def cmd_scout(team: str) -> int:
+    from octopaul.intel.officer import scout
+
+    out = scout(team)
+    print(f"scouted {out['team']} at {out['retrieved_utc']} -> {out['saved_to']}")
+    if not out["records"]:
+        print("no availability information found")
+    for r in out["records"]:
+        print(f"  [{r.get('status', '?'):<9}] {r.get('player', '?')} — {r.get('detail', '')}")
+    print("\n--- raw report (audit) ---")
+    print(out["report"][:1500])
+    return 0
+
+
 def cmd_daily(sims: int) -> int:
     steps: list[tuple[str, object]] = [
         ("update", cmd_update),
@@ -119,6 +134,8 @@ def main() -> None:
     sub.add_parser("show")
     p_daily = sub.add_parser("daily")
     p_daily.add_argument("--sims", type=int, default=20_000)
+    p_scout = sub.add_parser("scout")
+    p_scout.add_argument("team")
     args = parser.parse_args()
 
     dispatch = {
@@ -132,5 +149,6 @@ def main() -> None:
         "live": lambda: cmd_live(),
         "show": lambda: cmd_show(),
         "daily": lambda: cmd_daily(args.sims),
+        "scout": lambda: cmd_scout(args.team),
     }
     sys.exit(dispatch[args.cmd]() or 0)
