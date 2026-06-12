@@ -119,20 +119,21 @@ def test_fit_finds_planted_value_signal():
 
 def _toy_market(cutoff: dt.date):
     link = pl.DataFrame(
-        {"team": ["X"] * 3 + ["Y"] * 2, "player_id": [1, 2, 3, 4, 5]}
+        {"team": ["X"] * 4 + ["Y"] * 2, "player_id": [1, 2, 3, 6, 4, 5]}
     )
     valuations = pl.DataFrame(
         {
-            "player_id": [1, 1, 2, 3, 4, 5],
+            "player_id": [1, 1, 2, 3, 6, 4, 5],
             "date": [
                 cutoff - dt.timedelta(days=400),
                 cutoff - dt.timedelta(days=30),  # player 1: last pre-cutoff = 5m
                 cutoff - dt.timedelta(days=100),
                 cutoff - dt.timedelta(days=2000),  # player 3: stale -> inactive
+                cutoff - dt.timedelta(days=50),  # player 6: active but cheap
                 cutoff,  # on the cutoff day itself: allowed
                 cutoff - dt.timedelta(days=10),
             ],
-            "market_value_in_eur": [1_000_000, 5_000_000, 2_000_000, 99_000_000, 3_000_000, 4_000_000],
+            "market_value_in_eur": [1_000_000, 5_000_000, 2_000_000, 99_000_000, 250_000, 3_000_000, 4_000_000],
         }
     )
     queries = pl.DataFrame({"team": ["X", "Y"], "date": [cutoff] * 2})
@@ -146,8 +147,9 @@ def test_squad_log_values_top_n_recency_and_min_players():
         link, valuations, queries, top_n=2, active_days=540, min_players=2
     ).sort("team")
     x, y = out.to_dicts()
-    # X: players 1 (5m, latest of two) and 2 (2m) active; 3 stale -> excluded
-    assert x["n_active"] == 2
+    # X: players 1 (5m, latest of two), 2 (2m), 6 (0.25m) active; 3 stale ->
+    # excluded despite its huge value; top-2 sum = 7m
+    assert x["n_active"] == 3
     assert x["log_value"] == pytest.approx(np.log(7_000_000))
     # Y: cutoff-day valuation counts; top-2 of {3m, 4m}
     assert y["n_active"] == 2
@@ -156,8 +158,9 @@ def test_squad_log_values_top_n_recency_and_min_players():
     thin = squad_log_values(
         link, valuations, queries, top_n=2, active_days=540, min_players=3
     ).sort("team")
-    assert thin["log_value"].null_count() == 1  # Y has only 2 active
-    assert thin.filter(pl.col("team") == "Y")["n_active"][0] == 2
+    assert thin.filter(pl.col("team") == "X")["log_value"][0] is not None
+    assert thin.filter(pl.col("team") == "Y")["log_value"][0] is None
+    assert thin.filter(pl.col("team") == "Y")["n_active"][0] == 2  # count kept
 
 
 def test_squad_log_values_ignore_poisoned_future_valuation():

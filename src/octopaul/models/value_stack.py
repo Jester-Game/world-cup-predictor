@@ -94,6 +94,9 @@ def squad_log_values(
             strategy="backward",
             suffix="_val",
             coalesce=False,
+            # both sides are explicitly sorted by (player_id, date) above;
+            # polars cannot verify group-wise sortedness and would warn
+            check_sortedness=False,
         )
         .filter(
             pl.col("market_value_in_eur").is_not_null()
