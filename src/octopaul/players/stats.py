@@ -44,6 +44,23 @@ def _latest_value(ids: pl.Series) -> pl.DataFrame:
     )
 
 
+def _salimt_value_fallback(ids: pl.Series) -> pl.DataFrame:
+    """Latest market value from the salimt datalake (raw EUR, verified same
+    unit as the archive). The dump is stale (values through ~2025-09), so this
+    is strictly a fallback for players the archive doesn't value — staleness
+    is exposed via value_source/value_date, never hidden."""
+    return (
+        tm.latest_market_values()
+        .filter(pl.col("player_id").is_in(ids.to_list()) & (pl.col("value") > 0))
+        .select(
+            "player_id",
+            pl.col("value").cast(pl.Int64).alias("salimt_value_eur"),
+            pl.col("date_unix").str.to_date(strict=False).alias("salimt_value_date"),
+        )
+        .collect()
+    )
+
+
 def _appearance_form(ids: pl.Series) -> pl.DataFrame:
     apps = (
         tm.appearances()
@@ -95,6 +112,18 @@ def build() -> pl.DataFrame:
     out = (
         sq.join(res.select("team", "player", "tm_player_id", "tm_name", "stage"), on=["team", "player"], how="left")
         .join(_latest_value(ids), left_on="tm_player_id", right_on="player_id", how="left")
+        .join(_salimt_value_fallback(ids), left_on="tm_player_id", right_on="player_id", how="left")
+        .with_columns(
+            pl.when(pl.col("market_value_eur").is_not_null())
+            .then(pl.lit("archive"))
+            .when(pl.col("salimt_value_eur").is_not_null())
+            .then(pl.lit("datalake-stale-2025"))
+            .otherwise(pl.lit(None))
+            .alias("value_source"),
+            pl.coalesce("market_value_eur", "salimt_value_eur").alias("market_value_eur"),
+            pl.coalesce("value_date", "salimt_value_date").alias("value_date"),
+        )
+        .drop("salimt_value_eur", "salimt_value_date")
         .join(_appearance_form(ids), left_on="tm_player_id", right_on="player_id", how="left")
         .join(_injury_load(ids), left_on="tm_player_id", right_on="player_id", how="left")
         .with_columns(

@@ -47,6 +47,12 @@ def profiles() -> pl.LazyFrame:
     return pl.scan_csv(TM_DATALAKE / "player_profiles" / "player_profiles.csv", **_SCAN)
 
 
+def latest_market_values() -> pl.LazyFrame:
+    return pl.scan_csv(
+        TM_DATALAKE / "player_latest_market_value" / "player_latest_market_value.csv", **_SCAN
+    )
+
+
 def national_performances() -> pl.LazyFrame:
     return pl.scan_csv(
         TM_DATALAKE / "player_national_performances" / "player_national_performances.csv", **_SCAN
