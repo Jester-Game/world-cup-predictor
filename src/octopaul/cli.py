@@ -11,6 +11,7 @@ Commands:
   daily     update -> predict -> score -> sheet, stopping at first failure
   scout     LLM intelligence officer: web-search injury/lineup news for a team
   dashboard build dashboard/index.html from the latest artifacts and open it
+  serve     run the local interactive dashboard server (http://127.0.0.1:8765)
 
 Run via: uv run octopaul <command>
 """
@@ -139,6 +140,8 @@ def main() -> None:
     p_scout = sub.add_parser("scout")
     p_scout.add_argument("team")
     sub.add_parser("dashboard")
+    p_serve = sub.add_parser("serve")
+    p_serve.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
 
     dispatch = {
@@ -154,5 +157,11 @@ def main() -> None:
         "daily": lambda: cmd_daily(args.sims),
         "scout": lambda: cmd_scout(args.team),
         "dashboard": lambda: (_script("build_dashboard.py") or subprocess.call(["open", str(PROJECT_ROOT / "dashboard" / "index.html")])),
+        "serve": lambda: __import__("octopaul.server", fromlist=["main"]).main(args.port),
     }
-    sys.exit(dispatch[args.cmd]() or 0)
+    from octopaul.oplog import log_event
+
+    log_event("cli", f"{args.cmd} started")
+    rc = dispatch[args.cmd]() or 0
+    log_event("cli", f"{args.cmd} finished", exit_code=rc)
+    sys.exit(rc)

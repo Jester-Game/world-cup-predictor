@@ -53,6 +53,18 @@ td.num, th.num { text-align: right; font-family: ui-monospace, monospace; font-s
 .lead { color: var(--good); } .trail { color: var(--bad); }
 .note { color: var(--dim); font-size: 13px; margin-top: 12px; }
 .scoreline { color: var(--dim); font-size: 12px; font-family: ui-monospace, monospace; }
+input, button {
+  background: #1d2125; color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; padding: 7px 10px; font: inherit; font-size: 13px;
+}
+button { cursor: pointer; } button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: wait; }
+.controls { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+#log {
+  font: 12px/1.7 ui-monospace, monospace; color: var(--dim);
+  max-height: 320px; overflow-y: auto; white-space: pre-wrap;
+}
+#log .c { color: var(--accent); }
 """
 
 
@@ -74,7 +86,7 @@ def _rows(cells: list[list[str]], classes: list[str]) -> str:
     return "\n".join(out)
 
 
-def build() -> str:
+def build(dynamic: bool = False) -> str:
     pred_dir = Path(sorted(glob.glob(str(PREDICTIONS / "*" / "meta.json")))[-1]).parent
     meta = json.loads((pred_dir / "meta.json").read_text())
     probs = pl.read_csv(pred_dir / "tournament_probs.csv")
@@ -170,6 +182,8 @@ data through <code>{meta["data_cutoff_date"]}</code>,
 {up_rows}
 </table></section>
 
+{_dynamic_panels() if dynamic else _static_note()}
+
 <h2>Model</h2>
 <section><p class="note">{meta["model"]}</p>
 <p class="note">Knockout extra time and penalties use an Elo-weighted coin pending the
@@ -178,6 +192,180 @@ out-of-sample benefit). Forecasts are committed to git before kickoff; the commi
 history is the audit trail. Dashboard built {built}.</p></section>
 </main></body></html>
 """
+
+
+def _static_note() -> str:
+    return (
+        '\n<h2>Interactive mode</h2>\n<section><p class="note">This is the static '
+        "snapshot. Run <code>octopaul serve</code> for the live ESPN scoreboard, "
+        "saved odds, player search, the LLM scout, exploratory simulations, and "
+        "the operations log.</p></section>"
+    )
+
+
+def _dynamic_panels() -> str:
+    # All dynamic content is inserted via DOM methods (createElement/textContent),
+    # never innerHTML, so external strings (ESPN names, LLM output, odds feeds)
+    # cannot inject markup.
+    return """
+<h2>Live (ESPN, refreshes every 60s)</h2>
+<section id="live"><p class="note">loading</p></section>
+
+<h2>Odds (newest saved snapshot)</h2>
+<section><div class="controls">
+<button id="oddsbtn">Refresh snapshot from API (spends 2 of 500 monthly credits)</button>
+<span id="oddsmeta" class="note"></span></div>
+<div id="odds"></div></section>
+
+<h2>Player stats</h2>
+<section><div class="controls">
+<input id="pq" placeholder="filter by player or team" size="32"></div>
+<div id="players" style="max-height:340px;overflow-y:auto"></div></section>
+
+<h2>Intelligence (LLM scout: web search, sourced, never a probability)</h2>
+<section><div class="controls">
+<input id="steam" placeholder="team, e.g. United States" size="28">
+<button id="sbtn">Scout</button>
+<span class="note">takes 20-40s; output is reported news, not ground truth</span></div>
+<div id="sout"></div></section>
+
+<h2>Exploratory simulation</h2>
+<section><div class="controls">
+<input id="nsims" value="5000" size="8"><button id="simbtn">Run Monte Carlo</button>
+<span class="note">exploratory only — the committed record comes from octopaul predict</span></div>
+<div id="simout"></div></section>
+
+<h2>Operations log</h2>
+<section><div id="log">loading</div></section>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const j = (url, opts) => fetch(url, opts).then(r => r.json());
+
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  if (cls) n.className = cls;
+  return n;
+}
+
+function clearAndNote(node, msg) {
+  node.replaceChildren(el("p", msg, "note"));
+}
+
+function renderTable(node, rows, cols) {
+  if (!rows.length) return clearAndNote(node, "nothing to show");
+  const table = el("table");
+  const head = el("tr");
+  cols.forEach(c => head.appendChild(el("th", c)));
+  table.appendChild(head);
+  rows.forEach(r => {
+    const tr = el("tr");
+    cols.forEach(c => tr.appendChild(el("td", r[c] ?? "")));
+    table.appendChild(tr);
+  });
+  node.replaceChildren(table);
+}
+
+async function refreshLive() {
+  try {
+    const rows = await j("/api/live");
+    renderTable($("live"), rows.map(r => ({
+      match: r.home + " " + r.home_score + " - " + r.away_score + " " + r.away,
+      status: r.status + " " + r.clock,
+    })), ["match", "status"]);
+  } catch (e) { clearAndNote($("live"), "live fetch failed: " + e); }
+}
+
+async function refreshOdds() {
+  const d = await j("/api/odds");
+  $("oddsmeta").textContent = d.snapshot ? "snapshot: " + d.snapshot : "no snapshot saved";
+  renderTable($("odds"), d.games.slice(0, 20).map(g => ({
+    match: g.match, commence: g.commence, books: g.n_bookmakers,
+    best: Object.entries(g.best_prices).map(kv => kv[0] + " " + kv[1]).join("  "),
+  })), ["match", "commence", "books", "best"]);
+}
+
+async function refreshPlayers() {
+  const rows = await j("/api/players?q=" + encodeURIComponent($("pq").value));
+  renderTable($("players"), rows, ["team", "player", "pos", "age_at_kickoff",
+    "market_value_eur", "minutes_1y", "goals_per90_1y", "injury_days_2y"]);
+}
+
+async function refreshLog() {
+  try {
+    const rows = await j("/api/log?n=60");
+    const box = el("div");
+    rows.slice().reverse().forEach(e => {
+      const line = el("div");
+      line.appendChild(el("span", e.ts + " "));
+      line.appendChild(el("span", e.component, "c"));
+      const extra = Object.entries(e)
+        .filter(kv => !["ts", "component", "message"].includes(kv[0]))
+        .map(kv => kv[0] + "=" + kv[1]).join(" ");
+      line.appendChild(el("span", " " + e.message + (extra ? "  " + extra : "")));
+      box.appendChild(line);
+    });
+    $("log").replaceChildren(box);
+  } catch (e) {}
+}
+
+$("pq").addEventListener("input", () => {
+  clearTimeout(window._pt); window._pt = setTimeout(refreshPlayers, 250);
+});
+
+$("sbtn").addEventListener("click", async () => {
+  $("sbtn").disabled = true;
+  clearAndNote($("sout"), "scouting (compound web search + extraction)");
+  try {
+    const d = await j("/api/scout", {method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({team: $("steam").value})});
+    if (d.error) throw d.error;
+    renderTable($("sout"), d.records, ["player", "team", "status", "detail"]);
+    $("sout").appendChild(el("p", "retrieved " + d.retrieved_utc +
+      " — raw report kept at " + d.saved_to, "note"));
+  } catch (e) { clearAndNote($("sout"), "scout failed: " + e); }
+  $("sbtn").disabled = false;
+});
+
+$("simbtn").addEventListener("click", async () => {
+  $("simbtn").disabled = true;
+  clearAndNote($("simout"), "fitting models and simulating");
+  try {
+    const d = await j("/api/simulate", {method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({sims: parseInt($("nsims").value) || 5000})});
+    if (d.error) throw d.error;
+    renderTable($("simout"), d.top.map(r => ({
+      team: r.team,
+      champion: (r.p_champion * 100).toFixed(1) + "%",
+      final: (r.p_final * 100).toFixed(1) + "%",
+      reach_r32: (r.p_advance_r32 * 100).toFixed(1) + "%",
+    })), ["team", "champion", "final", "reach_r32"]);
+    $("simout").insertBefore(el("p", d.sims + " sims, seed " + d.seed +
+      ", data through " + d.data_cutoff + " — exploratory, not committed", "note"),
+      $("simout").firstChild);
+  } catch (e) { clearAndNote($("simout"), "simulation failed: " + e); }
+  $("simbtn").disabled = false;
+});
+
+$("oddsbtn").addEventListener("click", async () => {
+  if (!confirm("Spend 2 of the 500 monthly Odds API credits on a fresh snapshot?")) return;
+  $("oddsbtn").disabled = true;
+  const d = await j("/api/odds/refresh", {method: "POST",
+    headers: {"Content-Type": "application/json"}, body: "{}"});
+  $("oddsbtn").disabled = false;
+  if (d.error) { alert("refresh failed: " + d.error); return; }
+  $("oddsmeta").textContent = "refreshed — " + d.requests_remaining + " credits remaining";
+  refreshOdds();
+});
+
+refreshLive(); setInterval(refreshLive, 60000);
+refreshOdds(); refreshPlayers();
+refreshLog(); setInterval(refreshLog, 5000);
+</script>"""
 
 
 def main() -> int:
