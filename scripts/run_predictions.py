@@ -46,6 +46,7 @@ import numpy as np
 import polars as pl
 
 from octopaul.config import PREDICTIONS, PROJECT_ROOT
+from octopaul.ingest import live
 from octopaul.ingest import results as results_mod
 from octopaul.ingest import schedule as schedule_mod
 from octopaul.models import dixon_coles
@@ -100,7 +101,9 @@ def _win_stage(match_no: int) -> str:
 def load_inputs(today: dt.date | None = None) -> dict:
     if today is None:
         today = dt.datetime.now(dt.timezone.utc).date()
-    res = results_mod.load_results()
+    # current_results() = martj42 + same-day ESPN finals, so re-runs between
+    # upstream martj42 refreshes still train on (and fix) today's results
+    res = live.current_results()
     data_cutoff = results_mod.played(res).filter(pl.col("date") <= today)["date"].max()
 
     elo_df = compute_elo(res, through=today)

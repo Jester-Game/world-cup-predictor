@@ -44,6 +44,14 @@ Raw data lives outside the repo in the "data room"
 
 ```bash
 uv sync
-uv run python scripts/validate_data.py   # gate: all sources present + sane
+uv run octopaul show       # latest forecast + ledger summary
+uv run octopaul live       # live ESPN scoreboard
+uv run octopaul daily      # the full routine: update -> predict -> score -> sheet
+uv run octopaul validate   # data room gate
 uv run pytest
 ```
+
+`octopaul daily` is the autonomous loop: refresh results (incl. same-day ESPN
+finals), regenerate the 20k-sim forecast, score every finished match into the
+Brier ledger, rebuild the paper money sheet. Commit `predictions/` afterwards —
+the git timestamp is the audit trail.

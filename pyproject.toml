@@ -1,7 +1,7 @@
 [project]
 name = "octopaul"
 version = "0.1.0"
-description = "Add your description here"
+description = "Layered, auditable World Cup 2026 forecasting system"
 readme = "README.md"
 authors = [
     { name = "Sid", email = "superheroguy177@gmail.com" }
@@ -12,6 +12,9 @@ dependencies = [
     "polars>=1.41.2",
     "scipy>=1.17.1",
 ]
+
+[project.scripts]
+octopaul = "octopaul.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.11,<0.12.0"]

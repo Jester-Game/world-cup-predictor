@@ -264,3 +264,37 @@ def current_played(
         [{c: r.get(c) for c in base.columns} for r in extra_rows], schema=base.schema
     )
     return pl.concat([base, extra], how="vertical").sort("date")
+
+
+def current_results(
+    results: pl.DataFrame | None = None,
+    espn_finals: pl.DataFrame | None = None,
+) -> pl.DataFrame:
+    """Full martj42-shaped frame with ESPN finals merged in: every played row
+    (including ESPN-completed fixtures) plus the still-unplayed fixture rows.
+
+    Drop-in replacement for results.load_results() in model pipelines that
+    must see same-day finals before martj42 updates upstream. If the live
+    ESPN fetch fails, degrades to plain load_results() with a printed
+    warning — a network blip never blocks a prediction run.
+    """
+    res = results if results is not None else results_mod.load_results()
+    if espn_finals is None:
+        try:
+            espn_finals = espn_today()
+        except Exception as e:  # network/parse failure: degrade, don't block
+            print(f"WARNING: ESPN fetch failed ({e}); using martj42 results only")
+            espn_finals = pl.DataFrame(schema=ESPN_SCHEMA)
+    played_now = current_played(res, espn_finals)
+    fixtures = res.filter(pl.col("home_score").is_null())
+    keep = [
+        f
+        for f in fixtures.iter_rows(named=True)
+        if not _pair_within(played_now, f["date"], f["home_team"], f["away_team"]).height
+    ]
+    if not keep:
+        return played_now.sort("date")
+    fx = pl.DataFrame(
+        [{c: r.get(c) for c in played_now.columns} for r in keep], schema=played_now.schema
+    )
+    return pl.concat([played_now, fx], how="vertical").sort("date")
