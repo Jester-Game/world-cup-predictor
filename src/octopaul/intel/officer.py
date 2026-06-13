@@ -72,6 +72,9 @@ def scout(team: str) -> dict:
             temperature=0.1,
             max_tokens=4096,  # compound burns tokens on search results + reasoning
         )
+    except Exception as e:
+        # Compound web search can fail transiently (413/5xx) even after retries.
+        # Degrade honestly rather than crash the caller / show a raw 500.
         report = None
         tools = None
         unavailable = f"(scouting temporarily unavailable: {e})"
