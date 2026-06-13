@@ -116,9 +116,19 @@ class DCModel:
         return lam_h, lam_a
 
     def score_matrix(
-        self, home: str, away: str, neutral: bool, max_goals: int = 10
+        self,
+        home: str,
+        away: str,
+        neutral: bool,
+        max_goals: int = 10,
+        lam_delta: tuple[float, float] = (0.0, 0.0),
     ) -> np.ndarray:
+        """DC scoreline matrix. lam_delta additively shifts the (home, away)
+        goal rates after fitting — used to inject the altitude adjustment for
+        high-elevation venues. Default (0, 0) leaves the model untouched."""
         lam_h, lam_a = self.rates(home, away, neutral)
+        lam_h = max(0.02, lam_h + lam_delta[0])
+        lam_a = max(0.02, lam_a + lam_delta[1])
         goals = np.arange(max_goals + 1)
         log_fact = np.cumsum(np.log(np.maximum(goals, 1)))
         p_h = np.exp(goals * math.log(lam_h) - lam_h - log_fact)
@@ -132,9 +142,13 @@ class DCModel:
         return m / m.sum()
 
     def outcome_probs(
-        self, home: str, away: str, neutral: bool
+        self,
+        home: str,
+        away: str,
+        neutral: bool,
+        lam_delta: tuple[float, float] = (0.0, 0.0),
     ) -> tuple[float, float, float]:
-        m = self.score_matrix(home, away, neutral)
+        m = self.score_matrix(home, away, neutral, lam_delta=lam_delta)
         p_home = float(np.tril(m, -1).sum())
         p_draw = float(np.trace(m))
         p_away = float(np.triu(m, 1).sum())

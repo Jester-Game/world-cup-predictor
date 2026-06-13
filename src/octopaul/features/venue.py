@@ -353,6 +353,35 @@ def add_heat(
 # --- Team home baselines ----------------------------------------------------
 
 
+# Measured in analyze_venue_effects.py: a visiting side's expected goal-margin
+# penalty per kilometre climbed above its home baseline, leak-free Elo-controlled
+# (visitor-climb spec, p=2.5e-5). Used to nudge Dixon-Coles lambdas at altitude.
+GOALS_PER_KM = 0.084
+
+
+def altitude_goal_delta(
+    home_elev_m: float,
+    away_elev_m: float,
+    venue_elev_m: float,
+    goals_per_km: float = GOALS_PER_KM,
+) -> tuple[float, float]:
+    """Additive (delta_lambda_home, delta_lambda_away) for altitude adaptation.
+
+    CLIMB-ONLY, matching the only spec the data supports: a team is penalised
+    for how far it must climb ABOVE its own home elevation to reach the venue
+    (the validated visitor-climb effect, p=2.5e-5). Descending from altitude to
+    sea level is NOT penalised (the symmetric spec was non-significant, p=0.057).
+    Consequently this returns (0, 0) at any sea-level venue, so the 99
+    non-altitude 2026 matches and the entire 2018/2022 backtest are byte-identical.
+
+    margin = goals_per_km * (away_climb_km - home_climb_km), split evenly between
+    lifting the more-adapted side's attack and trimming the climber's."""
+    home_climb = max(0.0, venue_elev_m - home_elev_m) / 1000.0
+    away_climb = max(0.0, venue_elev_m - away_elev_m) / 1000.0
+    margin = goals_per_km * (away_climb - home_climb)  # > 0 favours home
+    return margin / 2.0, -margin / 2.0
+
+
 def home_elevation_baselines(played: pl.DataFrame) -> pl.DataFrame:
     """Each team's baseline home elevation = elevation of the city where it most
     often plays *non-neutral home* matches.

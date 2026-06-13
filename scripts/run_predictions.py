@@ -46,6 +46,7 @@ import numpy as np
 import polars as pl
 
 from octopaul.config import PREDICTIONS, PROJECT_ROOT
+from octopaul.features import venue
 from octopaul.ingest import live
 from octopaul.ingest import results as results_mod
 from octopaul.ingest import schedule as schedule_mod
@@ -110,6 +111,11 @@ def load_inputs(today: dt.date | None = None) -> dict:
     elo = dict(zip(elo_df["team"].to_list(), elo_df["elo"].to_list()))
     dc = dixon_coles.fit(res, through=today)
 
+    # Altitude adaptation (the one contextual feature that survived ablation):
+    # each team's home-elevation baseline, computed from history <= today.
+    base = venue.home_elevation_baselines(results_mod.played(res).filter(pl.col("date") <= today))
+    home_elev = dict(zip(base["team"].to_list(), base["home_elev_m"].to_list()))
+
     teams_by_group = group_teams(results=res)
     team_to_group = {t: g for g, ts in teams_by_group.items() for t in ts}
     missing = sorted(
@@ -128,6 +134,19 @@ def load_inputs(today: dt.date | None = None) -> dict:
             raise ValueError(
                 f"fixture {row['home_team']} v {row['away_team']} does not sit in one group"
             )
+        venue_elev = venue.city_elevation(row["city"])[0]
+        # Altitude physiology is negligible below ~1000 m and our effect was
+        # measured at extreme altitude; gate there rather than linearly
+        # extrapolating to modestly-elevated venues (same gate as the KO path).
+        delta = (
+            venue.altitude_goal_delta(
+                home_elev.get(row["home_team"], venue.DEFAULT_LOWLAND_M),
+                home_elev.get(row["away_team"], venue.DEFAULT_LOWLAND_M),
+                venue_elev,
+            )
+            if venue_elev >= 1000
+            else (0.0, 0.0)
+        )
         fixtures.append(
             {
                 "group": gh,
@@ -137,11 +156,21 @@ def load_inputs(today: dt.date | None = None) -> dict:
                 "neutral": row["neutral"],
                 "hg": row["home_score"],
                 "ag": row["away_score"],
+                "alt_delta": delta,
             }
         )
     per_group = {g: sum(f["group"] == g for f in fixtures) for g in teams_by_group}
     if any(n != 6 for n in per_group.values()):
         raise ValueError(f"expected 6 fixtures per group, got {per_group}")
+
+    # Knockout venue elevations per match number (fixed by the schedule).
+    stad = schedule_mod.load_stadiums()
+    cc_elev = {c: venue.city_elevation(c)[0] for c in stad["city"].to_list()}
+    ko_venue_elev = {}
+    for idx, row in enumerate(schedule_mod.load_matches().iter_rows(named=True)):
+        no = idx + 1
+        if no >= bracket.R32_FIRST and row["ground"]:
+            ko_venue_elev[no] = cc_elev.get(row["ground"], venue.city_elevation(row["ground"])[0])
 
     return {
         "today": today,
@@ -151,6 +180,8 @@ def load_inputs(today: dt.date | None = None) -> dict:
         "teams_by_group": teams_by_group,
         "fixtures": fixtures,
         "ko_hosts": knockout_hosts(),
+        "home_elev": home_elev,
+        "ko_venue_elev": ko_venue_elev,
     }
 
 
@@ -170,16 +201,28 @@ def simulate(
     teams_by_group = inputs["teams_by_group"]
     ko_hosts = inputs["ko_hosts"]
 
-    cum_cache: dict[tuple[str, str, bool], np.ndarray] = {}
+    home_elev = inputs["home_elev"]
+    ko_venue_elev = inputs["ko_venue_elev"]
+    cum_cache: dict[tuple, np.ndarray] = {}
 
-    def cum(home: str, away: str, neutral: bool) -> np.ndarray:
-        key = (home, away, neutral)
+    def cum(home: str, away: str, neutral: bool, delta: tuple = (0.0, 0.0)) -> np.ndarray:
+        key = (home, away, neutral, delta)
         c = cum_cache.get(key)
         if c is None:
-            c = dc.score_matrix(home, away, neutral, MAX_GOALS).ravel().cumsum()
+            c = dc.score_matrix(home, away, neutral, MAX_GOALS, lam_delta=delta).ravel().cumsum()
             c[-1] = 1.0
             cum_cache[key] = c
         return c
+
+    def ko_delta(home: str, away: str, no: int) -> tuple:
+        elev = ko_venue_elev.get(no)
+        if not elev or elev < 1000:  # sea-level slots: fast path, no adjustment
+            return (0.0, 0.0)
+        return venue.altitude_goal_delta(
+            home_elev.get(home, venue.DEFAULT_LOWLAND_M),
+            home_elev.get(away, venue.DEFAULT_LOWLAND_M),
+            elev,
+        )
 
     elo_cache: dict[tuple[str, str], float] = {}
 
@@ -195,7 +238,9 @@ def simulate(
     open_fx = [f for f in inputs["fixtures"] if f["hg"] is None]
     draws = np.empty((len(open_fx), n_sims), dtype=np.int64)
     for k, f in enumerate(open_fx):
-        draws[k] = np.searchsorted(cum(f["home"], f["away"], f["neutral"]), rng.random(n_sims))
+        draws[k] = np.searchsorted(
+            cum(f["home"], f["away"], f["neutral"], f["alt_delta"]), rng.random(n_sims)
+        )
 
     template = bracket.knockout_template()
     ko_after_r32 = [
@@ -233,7 +278,7 @@ def simulate(
             if host == away:  # put the venue's host nation at DC home
                 home, away = away, home
             neutral = home != host
-            idx = int(np.searchsorted(cum(home, away, neutral), rng.random()))
+            idx = int(np.searchsorted(cum(home, away, neutral, ko_delta(home, away, no)), rng.random()))
             hg, ag = idx // N_SIDE, idx % N_SIDE
             if hg != ag:
                 won = home if hg > ag else away
@@ -319,8 +364,9 @@ def upcoming_match_probs(inputs: dict) -> pl.DataFrame:
     for f in inputs["fixtures"]:
         if f["hg"] is not None or not (today <= f["date"] <= today + dt.timedelta(days=2)):
             continue
-        p_h, p_d, p_a = dc.outcome_probs(f["home"], f["away"], f["neutral"])
-        m = dc.score_matrix(f["home"], f["away"], f["neutral"], MAX_GOALS)
+        delta = f["alt_delta"]
+        p_h, p_d, p_a = dc.outcome_probs(f["home"], f["away"], f["neutral"], lam_delta=delta)
+        m = dc.score_matrix(f["home"], f["away"], f["neutral"], MAX_GOALS, lam_delta=delta)
         rows.append(
             {
                 "date": f["date"],
