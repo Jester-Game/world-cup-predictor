@@ -51,6 +51,7 @@ td.num, th.num { text-align: right; font-family: ui-monospace, monospace; font-s
 .bar { display: inline-block; height: 5px; border-radius: 3px; background: var(--accent);
        vertical-align: middle; margin-right: 8px; }
 .lead { color: var(--good); } .trail { color: var(--bad); }
+td.dim { color: var(--dim); }
 .note { color: var(--dim); font-size: 13px; margin-top: 12px; }
 .scoreline { color: var(--dim); font-size: 12px; font-family: ui-monospace, monospace; }
 input, button {
@@ -154,6 +155,8 @@ model <strong>{mb:.4f}</strong> vs market <strong>{kb:.4f}</strong> —
         ["", "", "num", "num", "num", ""],
     )
 
+    bracket_html = _bracket_section(pred_dir)
+
     built = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -182,6 +185,8 @@ data through <code>{meta["data_cutoff_date"]}</code>,
 {up_rows}
 </table></section>
 
+{bracket_html}
+
 {_dynamic_panels() if dynamic else _static_note()}
 
 <h2>Model</h2>
@@ -192,6 +197,44 @@ out-of-sample benefit). Forecasts are committed to git before kickoff; the commi
 history is the audit trail. Dashboard built {built}.</p></section>
 </main></body></html>
 """
+
+
+def _bracket_section(pred_dir) -> str:
+    path = pred_dir / "bracket.json"
+    if not path.exists():
+        return ""
+    rounds: dict[str, list] = {}
+    for slot in json.loads(path.read_text()):
+        rounds.setdefault(slot["round"], []).append(slot)
+    order = ["Round of 32", "Round of 16", "Quarter-final", "Semi-final", "Final"]
+    blocks = []
+    for rnd in order:
+        slots = rounds.get(rnd, [])
+        if not slots:
+            continue
+        rows = []
+        for slot in slots:
+            a = slot["side_a"][0] if slot["side_a"] else {"team": "?", "p": 0}
+            b = slot["side_b"][0] if slot["side_b"] else {"team": "?", "p": 0}
+            rows.append(
+                f'<tr><td class="num">{slot["match"]}</td>'
+                f'<td>{a["team"]} <span class="scoreline">{a["p"]:.0%}</span></td>'
+                f'<td class="dim">v</td>'
+                f'<td>{b["team"]} <span class="scoreline">{b["p"]:.0%}</span></td></tr>'
+            )
+        blocks.append(
+            f'<h3 style="font-size:13px;color:var(--dim);margin:16px 0 6px">{rnd}</h3>'
+            f'<table>{"".join(rows)}</table>'
+        )
+    return (
+        '\n<h2>Projected bracket — most likely occupant of each slot</h2>\n<section>'
+        + "".join(blocks)
+        + '<p class="note">Each cell is the team that most often reaches that slot '
+        "across all simulations, with its probability. This is NOT a single "
+        "predicted bracket — the chance of any exact bracket is vanishingly small, "
+        "and the two most-likely teams for a slot can be on the same side. Read it "
+        "as: who is most likely to be here.</p></section>"
+    )
 
 
 def _static_note() -> str:

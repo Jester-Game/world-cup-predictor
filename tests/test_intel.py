@@ -2,13 +2,23 @@
 
 import json
 
+import octopaul.intel.groq_client as gc
 import octopaul.intel.officer as officer
 from octopaul.intel.groq_client import _key
 
 
-def test_key_from_env(monkeypatch):
-    monkeypatch.setenv("GROQ_API_KEY", "gsk_test123")
-    assert _key() == "gsk_test123"
+def test_env_file_is_authoritative_over_shell(monkeypatch, tmp_path):
+    # .env wins over a (possibly stale) shell export — the bug fix this pins.
+    (tmp_path / ".env").write_text("GROQ_API_KEY=gsk_from_env_file\n")
+    monkeypatch.setattr(gc, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_stale_shell")
+    assert _key() == "gsk_from_env_file"
+
+
+def test_key_falls_back_to_shell_when_no_env_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(gc, "PROJECT_ROOT", tmp_path)  # no .env here
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_shell_only")
+    assert _key() == "gsk_shell_only"
 
 
 def test_extract_parses_canned_response(monkeypatch):

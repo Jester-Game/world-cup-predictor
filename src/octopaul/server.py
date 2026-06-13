@@ -20,6 +20,7 @@ own actions too.
 
 import importlib.util
 import json
+import sys
 import threading
 import time
 import urllib.request
@@ -110,22 +111,24 @@ def players_table(query: str = "") -> list[dict]:
 
 
 def run_exploratory_sim(sims: int) -> dict:
-    """In-memory Monte Carlo. Deliberately NOT written to predictions/ —
-    exploratory numbers and the committed record must never be confused."""
+    """Monte Carlo via a clean subprocess rooted at the repo. Deliberately NOT
+    written to predictions/ — exploratory numbers and the committed record must
+    never be confused. The subprocess (vs in-process import in a server thread)
+    avoids any caller-directory / interpreter-state fragility."""
+    import subprocess
+
     sims = max(500, min(int(sims), 50_000))
-    with _sim_lock:  # one at a time; the fit is CPU-bound
-        rp = _load_script("run_predictions")
-        inputs = rp.load_inputs()
-        seed = int(time.time()) % 100_000
-        counts = rp.simulate(inputs, sims, seed)
-        probs = rp.tournament_probs(counts, sims)
-    return {
-        "sims": sims,
-        "seed": seed,
-        "data_cutoff": str(inputs["data_cutoff"]),
-        "exploratory": True,
-        "top": probs.head(16).to_dicts(),
-    }
+    with _sim_lock:  # one heavy fit at a time
+        proc = subprocess.run(
+            [sys.executable, str(PROJECT_ROOT / "scripts" / "exploratory_sim.py"), str(sims)],
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip().splitlines()[-1] if proc.stderr else "sim failed")
+    return json.loads(proc.stdout)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -224,6 +227,4 @@ def main(port: int = 8765) -> int:
 
 
 if __name__ == "__main__":
-    import sys
-
     sys.exit(main(int(sys.argv[1]) if len(sys.argv) > 1 else 8765))

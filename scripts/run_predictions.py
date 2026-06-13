@@ -154,8 +154,16 @@ def load_inputs(today: dt.date | None = None) -> dict:
     }
 
 
-def simulate(inputs: dict, n_sims: int, seed: int) -> dict[str, dict[str, int]]:
-    """Counts of sims in which each team reached each stage."""
+def simulate(
+    inputs: dict, n_sims: int, seed: int, slot_app: dict | None = None
+) -> dict[str, dict[str, int]]:
+    """Counts of sims in which each team reached each stage.
+
+    If `slot_app` is provided (dict {match_no: [Counter, Counter]} covering the
+    knockout match numbers), it is filled in place with how often each team
+    occupied each side of each knockout slot — the raw material for the
+    data-driven bracket projection. Existing callers pass nothing and are
+    unaffected."""
     rng = np.random.default_rng(seed)
     dc = inputs["dc"]
     elo = inputs["elo"]
@@ -214,7 +222,13 @@ def simulate(inputs: dict, n_sims: int, seed: int) -> dict[str, dict[str, int]]:
             counts[r32[no][0]]["advance_r32"] += 1
             counts[r32[no][1]]["advance_r32"] += 1
         for no, ref1, ref2 in [(no, no, no) for no in r32] + ko_after_r32:
-            home, away = r32[no] if no <= bracket.R32_LAST else (winners[ref1], winners[ref2])
+            side_a, side_b = (
+                r32[no] if no <= bracket.R32_LAST else (winners[ref1], winners[ref2])
+            )
+            if slot_app is not None:
+                slot_app[no][0][side_a] += 1
+                slot_app[no][1][side_b] += 1
+            home, away = side_a, side_b
             host = ko_hosts.get(no)
             if host == away:  # put the venue's host nation at DC home
                 home, away = away, home
@@ -228,6 +242,35 @@ def simulate(inputs: dict, n_sims: int, seed: int) -> dict[str, dict[str, int]]:
             winners[no] = won
             counts[won][_win_stage(no)] += 1
     return counts
+
+
+def _round_name(no: int) -> str:
+    if no <= bracket.R32_LAST:
+        return "Round of 32"
+    if no <= 96:
+        return "Round of 16"
+    if no <= 100:
+        return "Quarter-final"
+    if no <= 102:
+        return "Semi-final"
+    if no == 103:
+        return "Third place"
+    return "Final"
+
+
+def project_bracket(slot_app: dict, n_sims: int, top: int = 3) -> list[dict]:
+    """Per knockout slot, the most likely occupants of each side, by frequency.
+
+    This is NOT a single predicted bracket (the probability of any exact bracket
+    is vanishingly small). It reports, for each match position, which teams most
+    often reach it across all simulations — an honest probabilistic bracket."""
+    out = []
+    for no in sorted(slot_app):
+        a, b = slot_app[no]
+        side_a = [{"team": t, "p": c / n_sims} for t, c in a.most_common(top)]
+        side_b = [{"team": t, "p": c / n_sims} for t, c in b.most_common(top)]
+        out.append({"match": no, "round": _round_name(no), "side_a": side_a, "side_b": side_b})
+    return out
 
 
 def tournament_probs(counts: dict[str, dict[str, int]], n_sims: int) -> pl.DataFrame:
@@ -388,20 +431,26 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
+    from collections import Counter
+
     inputs = load_inputs()
+    template = bracket.knockout_template()
+    slot_app = {no: [Counter(), Counter()] for no in template if no != 103}
     t0 = time.perf_counter()
-    counts = simulate(inputs, args.sims, args.seed)
+    counts = simulate(inputs, args.sims, args.seed, slot_app=slot_app)
     sim_seconds = time.perf_counter() - t0
 
     probs = tournament_probs(counts, args.sims)
     sanity_check(probs)
     upcoming = upcoming_match_probs(inputs)
+    bracket_proj = project_bracket(slot_app, args.sims)
 
     now = dt.datetime.now(dt.timezone.utc)
     out_dir = PREDICTIONS / now.strftime("%Y-%m-%dT%H:%MZ")
     out_dir.mkdir(parents=True, exist_ok=True)
     probs.write_csv(out_dir / "tournament_probs.csv")
     upcoming.write_csv(out_dir / "match_probs_upcoming.csv")
+    (out_dir / "bracket.json").write_text(json.dumps(bracket_proj, indent=2) + "\n")
 
     dc = inputs["dc"]
     meta = {

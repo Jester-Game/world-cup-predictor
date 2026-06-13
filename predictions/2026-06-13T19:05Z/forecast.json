@@ -1,0 +1,586 @@
+{
+  "meta": {
+    "model": "Dixon-Coles (time-decayed, xi=0.0018, trained on martj42 >= 2015) score matrices for all matches; group stage settled with FIFA tiebreakers and official Annexe C third-place allocation; knockouts neutral-ground except when a venue-country host nation (per the fixed per-match schedule venues) is playing, in which case the host gets DC home advantage; 90-minute draws resolved by an Elo-expected-score Bernoulli coin (eloratings.net-style Elo through today).",
+    "sims": 20000,
+    "seed": 42,
+    "data_cutoff_date": "2026-06-12",
+    "created_utc": "Sat Jun 13 19:05:51 UTC 2026",
+    "git_head": "5afec9ee5189e2a14cab359af2e509f5b84a99ed",
+    "dixon_coles": {
+      "home_adv": 0.21586347853830506,
+      "rho": -0.0797699253240272,
+      "mu": 0.057089256253817805,
+      "n_train": 10673,
+      "nll": 1975.998841489391
+    },
+    "sim_wall_clock_seconds": 4.42
+  },
+  "tournament_probs": [
+    {
+      "team": "Argentina",
+      "p_advance_r32": 0.9774,
+      "p_r16": 0.7381,
+      "p_qf": 0.608,
+      "p_sf": 0.47455,
+      "p_final": 0.34435,
+      "p_champion": 0.2435
+    },
+    {
+      "team": "Spain",
+      "p_advance_r32": 0.99165,
+      "p_r16": 0.6677,
+      "p_qf": 0.49105,
+      "p_sf": 0.3763,
+      "p_final": 0.26135,
+      "p_champion": 0.163
+    },
+    {
+      "team": "England",
+      "p_advance_r32": 0.97985,
+      "p_r16": 0.68365,
+      "p_qf": 0.4395,
+      "p_sf": 0.27505,
+      "p_final": 0.15295,
+      "p_champion": 0.0817
+    },
+    {
+      "team": "France",
+      "p_advance_r32": 0.91105,
+      "p_r16": 0.63415,
+      "p_qf": 0.395,
+      "p_sf": 0.23675,
+      "p_final": 0.1173,
+      "p_champion": 0.05975
+    },
+    {
+      "team": "Brazil",
+      "p_advance_r32": 0.9691,
+      "p_r16": 0.59675,
+      "p_qf": 0.3828,
+      "p_sf": 0.22125,
+      "p_final": 0.10805,
+      "p_champion": 0.0522
+    },
+    {
+      "team": "Portugal",
+      "p_advance_r32": 0.9056,
+      "p_r16": 0.6234,
+      "p_qf": 0.3606,
+      "p_sf": 0.1931,
+      "p_final": 0.1023,
+      "p_champion": 0.04715
+    },
+    {
+      "team": "Colombia",
+      "p_advance_r32": 0.88345,
+      "p_r16": 0.5923,
+      "p_qf": 0.3282,
+      "p_sf": 0.17235,
+      "p_final": 0.0886,
+      "p_champion": 0.03925
+    },
+    {
+      "team": "Germany",
+      "p_advance_r32": 0.9823,
+      "p_r16": 0.6346,
+      "p_qf": 0.34085,
+      "p_sf": 0.18405,
+      "p_final": 0.08405,
+      "p_champion": 0.03665
+    },
+    {
+      "team": "Morocco",
+      "p_advance_r32": 0.93585,
+      "p_r16": 0.53805,
+      "p_qf": 0.32455,
+      "p_sf": 0.17535,
+      "p_final": 0.0801,
+      "p_champion": 0.036
+    },
+    {
+      "team": "Japan",
+      "p_advance_r32": 0.90665,
+      "p_r16": 0.48685,
+      "p_qf": 0.30345,
+      "p_sf": 0.16115,
+      "p_final": 0.0731,
+      "p_champion": 0.03235
+    },
+    {
+      "team": "Netherlands",
+      "p_advance_r32": 0.9162,
+      "p_r16": 0.4747,
+      "p_qf": 0.3018,
+      "p_sf": 0.1611,
+      "p_final": 0.07345,
+      "p_champion": 0.03145
+    },
+    {
+      "team": "Ecuador",
+      "p_advance_r32": 0.9394,
+      "p_r16": 0.55415,
+      "p_qf": 0.29605,
+      "p_sf": 0.1564,
+      "p_final": 0.0679,
+      "p_champion": 0.0299
+    },
+    {
+      "team": "Belgium",
+      "p_advance_r32": 0.94755,
+      "p_r16": 0.66335,
+      "p_qf": 0.376,
+      "p_sf": 0.15165,
+      "p_final": 0.0701,
+      "p_champion": 0.02745
+    },
+    {
+      "team": "Norway",
+      "p_advance_r32": 0.8796,
+      "p_r16": 0.52605,
+      "p_qf": 0.27845,
+      "p_sf": 0.1374,
+      "p_final": 0.059,
+      "p_champion": 0.0241
+    },
+    {
+      "team": "Switzerland",
+      "p_advance_r32": 0.97895,
+      "p_r16": 0.63425,
+      "p_qf": 0.29805,
+      "p_sf": 0.11825,
+      "p_final": 0.0503,
+      "p_champion": 0.01895
+    },
+    {
+      "team": "Mexico",
+      "p_advance_r32": 0.98855,
+      "p_r16": 0.6137,
+      "p_qf": 0.2728,
+      "p_sf": 0.10595,
+      "p_final": 0.03755,
+      "p_champion": 0.0118
+    },
+    {
+      "team": "Uruguay",
+      "p_advance_r32": 0.86995,
+      "p_r16": 0.32955,
+      "p_qf": 0.16815,
+      "p_sf": 0.0764,
+      "p_final": 0.03195,
+      "p_champion": 0.01115
+    },
+    {
+      "team": "Croatia",
+      "p_advance_r32": 0.8998,
+      "p_r16": 0.43775,
+      "p_qf": 0.1764,
+      "p_sf": 0.0794,
+      "p_final": 0.03195,
+      "p_champion": 0.00945
+    },
+    {
+      "team": "Austria",
+      "p_advance_r32": 0.7908,
+      "p_r16": 0.332,
+      "p_qf": 0.15975,
+      "p_sf": 0.06465,
+      "p_final": 0.02525,
+      "p_champion": 0.00845
+    },
+    {
+      "team": "Algeria",
+      "p_advance_r32": 0.78305,
+      "p_r16": 0.321,
+      "p_qf": 0.1512,
+      "p_sf": 0.0622,
+      "p_final": 0.02245,
+      "p_champion": 0.00615
+    },
+    {
+      "team": "Senegal",
+      "p_advance_r32": 0.7376,
+      "p_r16": 0.35215,
+      "p_qf": 0.1491,
+      "p_sf": 0.0563,
+      "p_final": 0.0199,
+      "p_champion": 0.0059
+    },
+    {
+      "team": "Turkey",
+      "p_advance_r32": 0.7637,
+      "p_r16": 0.42675,
+      "p_qf": 0.17575,
+      "p_sf": 0.05625,
+      "p_final": 0.01985,
+      "p_champion": 0.0051
+    },
+    {
+      "team": "Canada",
+      "p_advance_r32": 0.9088,
+      "p_r16": 0.47505,
+      "p_qf": 0.1661,
+      "p_sf": 0.04395,
+      "p_final": 0.01275,
+      "p_champion": 0.0033
+    },
+    {
+      "team": "Australia",
+      "p_advance_r32": 0.68265,
+      "p_r16": 0.33605,
+      "p_qf": 0.1175,
+      "p_sf": 0.03555,
+      "p_final": 0.01065,
+      "p_champion": 0.0029
+    },
+    {
+      "team": "United States",
+      "p_advance_r32": 0.94205,
+      "p_r16": 0.46755,
+      "p_qf": 0.16245,
+      "p_sf": 0.04005,
+      "p_final": 0.0116,
+      "p_champion": 0.00275
+    },
+    {
+      "team": "Iran",
+      "p_advance_r32": 0.78925,
+      "p_r16": 0.38185,
+      "p_qf": 0.1298,
+      "p_sf": 0.03525,
+      "p_final": 0.00945,
+      "p_champion": 0.0025
+    },
+    {
+      "team": "Ivory Coast",
+      "p_advance_r32": 0.81895,
+      "p_r16": 0.30105,
+      "p_qf": 0.0941,
+      "p_sf": 0.0259,
+      "p_final": 0.00585,
+      "p_champion": 0.0018
+    },
+    {
+      "team": "Scotland",
+      "p_advance_r32": 0.7155,
+      "p_r16": 0.2276,
+      "p_qf": 0.0783,
+      "p_sf": 0.02355,
+      "p_final": 0.00575,
+      "p_champion": 0.00155
+    },
+    {
+      "team": "South Korea",
+      "p_advance_r32": 0.9407,
+      "p_r16": 0.4425,
+      "p_qf": 0.1251,
+      "p_sf": 0.0313,
+      "p_final": 0.00745,
+      "p_champion": 0.0013
+    },
+    {
+      "team": "Egypt",
+      "p_advance_r32": 0.6967,
+      "p_r16": 0.27555,
+      "p_qf": 0.07645,
+      "p_sf": 0.0155,
+      "p_final": 0.0043,
+      "p_champion": 0.0012
+    },
+    {
+      "team": "Uzbekistan",
+      "p_advance_r32": 0.35105,
+      "p_r16": 0.09255,
+      "p_qf": 0.0217,
+      "p_sf": 0.0051,
+      "p_final": 0.0015,
+      "p_champion": 0.00035
+    },
+    {
+      "team": "Czech Republic",
+      "p_advance_r32": 0.4983,
+      "p_r16": 0.163,
+      "p_qf": 0.04685,
+      "p_sf": 0.0076,
+      "p_final": 0.00165,
+      "p_champion": 0.0003
+    },
+    {
+      "team": "Sweden",
+      "p_advance_r32": 0.5016,
+      "p_r16": 0.11265,
+      "p_qf": 0.0335,
+      "p_sf": 0.0085,
+      "p_final": 0.0016,
+      "p_champion": 0.00025
+    },
+    {
+      "team": "DR Congo",
+      "p_advance_r32": 0.47355,
+      "p_r16": 0.1437,
+      "p_qf": 0.0358,
+      "p_sf": 0.00925,
+      "p_final": 0.0019,
+      "p_champion": 0.00015
+    },
+    {
+      "team": "Paraguay",
+      "p_advance_r32": 0.3433,
+      "p_r16": 0.13755,
+      "p_qf": 0.04115,
+      "p_sf": 0.0116,
+      "p_final": 0.00235,
+      "p_champion": 0.0001
+    },
+    {
+      "team": "Bosnia and Herzegovina",
+      "p_advance_r32": 0.677,
+      "p_r16": 0.17635,
+      "p_qf": 0.02895,
+      "p_sf": 0.0027,
+      "p_final": 0.00035,
+      "p_champion": 5e-05
+    },
+    {
+      "team": "Panama",
+      "p_advance_r32": 0.2992,
+      "p_r16": 0.0485,
+      "p_qf": 0.00615,
+      "p_sf": 0.00075,
+      "p_final": 0.00025,
+      "p_champion": 5e-05
+    },
+    {
+      "team": "Ghana",
+      "p_advance_r32": 0.3892,
+      "p_r16": 0.05485,
+      "p_qf": 0.0075,
+      "p_sf": 0.0009,
+      "p_final": 0.00015,
+      "p_champion": 5e-05
+    },
+    {
+      "team": "Tunisia",
+      "p_advance_r32": 0.3323,
+      "p_r16": 0.05795,
+      "p_qf": 0.01395,
+      "p_sf": 0.0024,
+      "p_final": 0.00045,
+      "p_champion": 0.0
+    },
+    {
+      "team": "Cape Verde",
+      "p_advance_r32": 0.2578,
+      "p_r16": 0.02675,
+      "p_qf": 0.00385,
+      "p_sf": 0.00035,
+      "p_final": 5e-05,
+      "p_champion": 0.0
+    },
+    {
+      "team": "New Zealand",
+      "p_advance_r32": 0.21735,
+      "p_r16": 0.0351,
+      "p_qf": 0.00325,
+      "p_sf": 0.0005,
+      "p_final": 5e-05,
+      "p_champion": 0.0
+    },
+    {
+      "team": "Iraq",
+      "p_advance_r32": 0.17455,
+      "p_r16": 0.031,
+      "p_qf": 0.00615,
+      "p_sf": 0.00075,
+      "p_final": 5e-05,
+      "p_champion": 0.0
+    },
+    {
+      "team": "Jordan",
+      "p_advance_r32": 0.1554,
+      "p_r16": 0.0262,
+      "p_qf": 0.00525,
+      "p_sf": 0.00065,
+      "p_final": 5e-05,
+      "p_champion": 0.0
+    },
+    {
+      "team": "Saudi Arabia",
+      "p_advance_r32": 0.37535,
+      "p_r16": 0.05155,
+      "p_qf": 0.00865,
+      "p_sf": 0.00105,
+      "p_final": 0.0,
+      "p_champion": 0.0
+    },
+    {
+      "team": "South Africa",
+      "p_advance_r32": 0.25135,
+      "p_r16": 0.05325,
+      "p_qf": 0.00825,
+      "p_sf": 0.0009,
+      "p_final": 0.0,
+      "p_champion": 0.0
+    },
+    {
+      "team": "Qatar",
+      "p_advance_r32": 0.1302,
+      "p_r16": 0.011,
+      "p_qf": 0.0007,
+      "p_sf": 0.0,
+      "p_final": 0.0,
+      "p_champion": 0.0
+    },
+    {
+      "team": "Haiti",
+      "p_advance_r32": 0.0971,
+      "p_r16": 0.00775,
+      "p_qf": 0.00095,
+      "p_sf": 0.0001,
+      "p_final": 0.0,
+      "p_champion": 0.0
+    },
+    {
+      "team": "Cura\u00e7ao",
+      "p_advance_r32": 0.04275,
+      "p_r16": 0.00215,
+      "p_qf": 0.0001,
+      "p_sf": 0.0,
+      "p_final": 0.0,
+      "p_champion": 0.0
+    }
+  ],
+  "upcoming_matches": [
+    {
+      "date": "2026-06-13",
+      "home": "Australia",
+      "away": "Turkey",
+      "dc_p_home": 0.3134800570898352,
+      "dc_p_draw": 0.2996289294424706,
+      "dc_p_away": 0.3868910134676944,
+      "elo_expected_score": 0.40595582941157365,
+      "top_scorelines": "1-1:14.1%|0-1:10.8%|0-0:10.5%",
+      "p_over_2_5": 0.41854052174427003
+    },
+    {
+      "date": "2026-06-13",
+      "home": "Brazil",
+      "away": "Morocco",
+      "dc_p_home": 0.32470065046175745,
+      "dc_p_draw": 0.3420074131577133,
+      "dc_p_away": 0.3332919363805291,
+      "elo_expected_score": 0.6172527303594736,
+      "top_scorelines": "0-0:16.4%|1-1:14.6%|0-1:13.4%",
+      "p_over_2_5": 0.29030412401422406
+    },
+    {
+      "date": "2026-06-13",
+      "home": "Haiti",
+      "away": "Scotland",
+      "dc_p_home": 0.118631009998895,
+      "dc_p_draw": 0.19340896499837865,
+      "dc_p_away": 0.687960025002726,
+      "elo_expected_score": 0.3011955844176321,
+      "top_scorelines": "0-2:11.3%|1-2:9.7%|0-1:9.3%",
+      "p_over_2_5": 0.6059965744571197
+    },
+    {
+      "date": "2026-06-13",
+      "home": "Qatar",
+      "away": "Switzerland",
+      "dc_p_home": 0.027338218287759303,
+      "dc_p_draw": 0.07933195101961389,
+      "dc_p_away": 0.8933298306926268,
+      "elo_expected_score": 0.09639648302103515,
+      "top_scorelines": "0-3:12.2%|0-4:10.6%|0-2:10.6%",
+      "p_over_2_5": 0.7686648260941085
+    },
+    {
+      "date": "2026-06-14",
+      "home": "Germany",
+      "away": "Cura\u00e7ao",
+      "dc_p_home": 0.9492071883909192,
+      "dc_p_draw": 0.04024002168387222,
+      "dc_p_away": 0.010552789925208639,
+      "elo_expected_score": 0.9100436132114229,
+      "top_scorelines": "4-0:12.2%|3-0:11.4%|5-0:10.4%",
+      "p_over_2_5": 0.8509338988031323
+    },
+    {
+      "date": "2026-06-14",
+      "home": "Ivory Coast",
+      "away": "Ecuador",
+      "dc_p_home": 0.18512105780402996,
+      "dc_p_draw": 0.41571296138969793,
+      "dc_p_away": 0.399165980806272,
+      "elo_expected_score": 0.22868144438965504,
+      "top_scorelines": "0-0:29.4%|0-1:22.0%|1-0:12.1%",
+      "p_over_2_5": 0.13207813420390802
+    },
+    {
+      "date": "2026-06-14",
+      "home": "Netherlands",
+      "away": "Japan",
+      "dc_p_home": 0.3231252713658679,
+      "dc_p_draw": 0.31654352855725,
+      "dc_p_away": 0.360331200076882,
+      "elo_expected_score": 0.5235585021259167,
+      "top_scorelines": "1-1:14.5%|0-0:12.7%|0-1:11.9%",
+      "p_over_2_5": 0.36385117748485335
+    },
+    {
+      "date": "2026-06-14",
+      "home": "Sweden",
+      "away": "Tunisia",
+      "dc_p_home": 0.45609136262039884,
+      "dc_p_draw": 0.27799731730068605,
+      "dc_p_away": 0.2659113200789152,
+      "elo_expected_score": 0.5455797452173913,
+      "top_scorelines": "1-1:13.3%|1-0:10.3%|2-1:9.2%",
+      "p_over_2_5": 0.47727698378678907
+    },
+    {
+      "date": "2026-06-15",
+      "home": "Belgium",
+      "away": "Egypt",
+      "dc_p_home": 0.5350924951024675,
+      "dc_p_draw": 0.29225660584425306,
+      "dc_p_away": 0.1726508990532796,
+      "elo_expected_score": 0.6975304087847406,
+      "top_scorelines": "1-0:16.3%|0-0:13.1%|1-1:12.8%",
+      "p_over_2_5": 0.35152567029430337
+    },
+    {
+      "date": "2026-06-15",
+      "home": "Iran",
+      "away": "New Zealand",
+      "dc_p_home": 0.6180850465185508,
+      "dc_p_draw": 0.2631578369815767,
+      "dc_p_away": 0.11875711649987246,
+      "elo_expected_score": 0.7178382789016846,
+      "top_scorelines": "1-0:17.9%|2-0:14.8%|0-0:12.7%",
+      "p_over_2_5": 0.35947119480053885
+    },
+    {
+      "date": "2026-06-15",
+      "home": "Saudi Arabia",
+      "away": "Uruguay",
+      "dc_p_home": 0.12106478850862715,
+      "dc_p_draw": 0.3118574322000718,
+      "dc_p_away": 0.5670777792913011,
+      "elo_expected_score": 0.16463825926908665,
+      "top_scorelines": "0-1:22.0%|0-0:18.7%|0-2:14.6%",
+      "p_over_2_5": 0.24869441519307506
+    },
+    {
+      "date": "2026-06-15",
+      "home": "Spain",
+      "away": "Cape Verde",
+      "dc_p_home": 0.8884705817095999,
+      "dc_p_draw": 0.08691451701481101,
+      "dc_p_away": 0.0246149012755891,
+      "elo_expected_score": 0.9626264540180205,
+      "top_scorelines": "3-0:14.3%|2-0:13.5%|4-0:11.3%",
+      "p_over_2_5": 0.7000325839539652
+    }
+  ]
+}

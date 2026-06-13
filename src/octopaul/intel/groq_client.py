@@ -18,16 +18,21 @@ CRITIC_MODEL = "llama-3.3-70b-versatile" # post-run face-validity reviews
 
 
 def _key() -> str:
+    # The project .env is authoritative, checked BEFORE the ambient environment.
+    # A stale GROQ_API_KEY exported in the user's shell once overrode the valid
+    # .env key and 401'd the server while the CLI (clean env) worked — confusing
+    # and exactly the kind of silent breakage no-bullshit forbids. The committed
+    # .env is the single source of truth for this project's keys.
+    env = PROJECT_ROOT / ".env"
+    if env.exists():
+        for line in env.read_text().splitlines():
+            if line.startswith("GROQ_API_KEY="):
+                k = line.split("=", 1)[1].strip()
+                if k:
+                    return k
     k = os.environ.get("GROQ_API_KEY")
     if not k:
-        env = PROJECT_ROOT / ".env"
-        if env.exists():
-            for line in env.read_text().splitlines():
-                if line.startswith("GROQ_API_KEY="):
-                    k = line.split("=", 1)[1].strip()
-                    break
-    if not k:
-        raise RuntimeError("GROQ_API_KEY not found in environment or .env")
+        raise RuntimeError("GROQ_API_KEY not found in .env or environment")
     return k
 
 

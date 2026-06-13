@@ -1,0 +1,994 @@
+[
+  {
+    "match": 73,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "South Korea",
+        "p": 0.54975
+      },
+      {
+        "team": "Mexico",
+        "p": 0.247
+      },
+      {
+        "team": "Czech Republic",
+        "p": 0.11065
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Canada",
+        "p": 0.46315
+      },
+      {
+        "team": "Switzerland",
+        "p": 0.24815
+      },
+      {
+        "team": "Bosnia and Herzegovina",
+        "p": 0.24385
+      }
+    ]
+  },
+  {
+    "match": 74,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Germany",
+        "p": 0.51995
+      },
+      {
+        "team": "Ecuador",
+        "p": 0.32755
+      },
+      {
+        "team": "Ivory Coast",
+        "p": 0.1515
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Scotland",
+        "p": 0.2296
+      },
+      {
+        "team": "Australia",
+        "p": 0.1294
+      },
+      {
+        "team": "United States",
+        "p": 0.11505
+      }
+    ]
+  },
+  {
+    "match": 75,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Netherlands",
+        "p": 0.44425
+      },
+      {
+        "team": "Japan",
+        "p": 0.4326
+      },
+      {
+        "team": "Sweden",
+        "p": 0.082
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Morocco",
+        "p": 0.40715
+      },
+      {
+        "team": "Brazil",
+        "p": 0.3229
+      },
+      {
+        "team": "Scotland",
+        "p": 0.24065
+      }
+    ]
+  },
+  {
+    "match": 76,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Brazil",
+        "p": 0.51445
+      },
+      {
+        "team": "Morocco",
+        "p": 0.3702
+      },
+      {
+        "team": "Scotland",
+        "p": 0.10985
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Netherlands",
+        "p": 0.3536
+      },
+      {
+        "team": "Japan",
+        "p": 0.3495
+      },
+      {
+        "team": "Sweden",
+        "p": 0.18015
+      }
+    ]
+  },
+  {
+    "match": 77,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "France",
+        "p": 0.43265
+      },
+      {
+        "team": "Norway",
+        "p": 0.36305
+      },
+      {
+        "team": "Senegal",
+        "p": 0.189
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Sweden",
+        "p": 0.21075
+      },
+      {
+        "team": "Tunisia",
+        "p": 0.15425
+      },
+      {
+        "team": "Japan",
+        "p": 0.11035
+      }
+    ]
+  },
+  {
+    "match": 78,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Ecuador",
+        "p": 0.40345
+      },
+      {
+        "team": "Germany",
+        "p": 0.3
+      },
+      {
+        "team": "Ivory Coast",
+        "p": 0.28285
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Norway",
+        "p": 0.334
+      },
+      {
+        "team": "France",
+        "p": 0.3185
+      },
+      {
+        "team": "Senegal",
+        "p": 0.28545
+      }
+    ]
+  },
+  {
+    "match": 79,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Mexico",
+        "p": 0.6676
+      },
+      {
+        "team": "South Korea",
+        "p": 0.2782
+      },
+      {
+        "team": "Czech Republic",
+        "p": 0.04465
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Ivory Coast",
+        "p": 0.20485
+      },
+      {
+        "team": "Scotland",
+        "p": 0.1328
+      },
+      {
+        "team": "Saudi Arabia",
+        "p": 0.11865
+      }
+    ]
+  },
+  {
+    "match": 80,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "England",
+        "p": 0.65915
+      },
+      {
+        "team": "Croatia",
+        "p": 0.28635
+      },
+      {
+        "team": "Ghana",
+        "p": 0.031
+      }
+    ],
+    "side_b": [
+      {
+        "team": "DR Congo",
+        "p": 0.2099
+      },
+      {
+        "team": "Uzbekistan",
+        "p": 0.16675
+      },
+      {
+        "team": "Colombia",
+        "p": 0.12475
+      }
+    ]
+  },
+  {
+    "match": 81,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "United States",
+        "p": 0.4553
+      },
+      {
+        "team": "Turkey",
+        "p": 0.2989
+      },
+      {
+        "team": "Australia",
+        "p": 0.20795
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Bosnia and Herzegovina",
+        "p": 0.3561
+      },
+      {
+        "team": "Canada",
+        "p": 0.1669
+      },
+      {
+        "team": "Switzerland",
+        "p": 0.0942
+      }
+    ]
+  },
+  {
+    "match": 82,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Belgium",
+        "p": 0.5928
+      },
+      {
+        "team": "Iran",
+        "p": 0.2304
+      },
+      {
+        "team": "Egypt",
+        "p": 0.1542
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Czech Republic",
+        "p": 0.3285
+      },
+      {
+        "team": "South Africa",
+        "p": 0.14395
+      },
+      {
+        "team": "South Korea",
+        "p": 0.1078
+      }
+    ]
+  },
+  {
+    "match": 83,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Colombia",
+        "p": 0.35105
+      },
+      {
+        "team": "Portugal",
+        "p": 0.3214
+      },
+      {
+        "team": "DR Congo",
+        "p": 0.18935
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Croatia",
+        "p": 0.48845
+      },
+      {
+        "team": "England",
+        "p": 0.26965
+      },
+      {
+        "team": "Ghana",
+        "p": 0.13625
+      }
+    ]
+  },
+  {
+    "match": 84,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Spain",
+        "p": 0.7668
+      },
+      {
+        "team": "Uruguay",
+        "p": 0.1992
+      },
+      {
+        "team": "Saudi Arabia",
+        "p": 0.022
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Austria",
+        "p": 0.35165
+      },
+      {
+        "team": "Algeria",
+        "p": 0.34685
+      },
+      {
+        "team": "Argentina",
+        "p": 0.2423
+      }
+    ]
+  },
+  {
+    "match": 85,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Switzerland",
+        "p": 0.63645
+      },
+      {
+        "team": "Canada",
+        "p": 0.27865
+      },
+      {
+        "team": "Bosnia and Herzegovina",
+        "p": 0.07645
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Egypt",
+        "p": 0.19175
+      },
+      {
+        "team": "Iran",
+        "p": 0.16555
+      },
+      {
+        "team": "Algeria",
+        "p": 0.1483
+      }
+    ]
+  },
+  {
+    "match": 86,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Argentina",
+        "p": 0.65185
+      },
+      {
+        "team": "Austria",
+        "p": 0.17105
+      },
+      {
+        "team": "Algeria",
+        "p": 0.16705
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Uruguay",
+        "p": 0.54765
+      },
+      {
+        "team": "Spain",
+        "p": 0.1962
+      },
+      {
+        "team": "Saudi Arabia",
+        "p": 0.14965
+      }
+    ]
+  },
+  {
+    "match": 87,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "Portugal",
+        "p": 0.47195
+      },
+      {
+        "team": "Colombia",
+        "p": 0.40765
+      },
+      {
+        "team": "DR Congo",
+        "p": 0.0743
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Ghana",
+        "p": 0.22195
+      },
+      {
+        "team": "Panama",
+        "p": 0.17005
+      },
+      {
+        "team": "Croatia",
+        "p": 0.125
+      }
+    ]
+  },
+  {
+    "match": 88,
+    "round": "Round of 32",
+    "side_a": [
+      {
+        "team": "United States",
+        "p": 0.31065
+      },
+      {
+        "team": "Turkey",
+        "p": 0.28845
+      },
+      {
+        "team": "Australia",
+        "p": 0.27195
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Iran",
+        "p": 0.3539
+      },
+      {
+        "team": "Egypt",
+        "p": 0.3072
+      },
+      {
+        "team": "Belgium",
+        "p": 0.25365
+      }
+    ]
+  },
+  {
+    "match": 89,
+    "round": "Round of 16",
+    "side_a": [
+      {
+        "team": "Germany",
+        "p": 0.3623
+      },
+      {
+        "team": "Ecuador",
+        "p": 0.21425
+      },
+      {
+        "team": "Ivory Coast",
+        "p": 0.07015
+      }
+    ],
+    "side_b": [
+      {
+        "team": "France",
+        "p": 0.3321
+      },
+      {
+        "team": "Norway",
+        "p": 0.252
+      },
+      {
+        "team": "Senegal",
+        "p": 0.11455
+      }
+    ]
+  },
+  {
+    "match": 90,
+    "round": "Round of 16",
+    "side_a": [
+      {
+        "team": "South Korea",
+        "p": 0.2709
+      },
+      {
+        "team": "Canada",
+        "p": 0.24895
+      },
+      {
+        "team": "Switzerland",
+        "p": 0.17395
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Netherlands",
+        "p": 0.2413
+      },
+      {
+        "team": "Japan",
+        "p": 0.2401
+      },
+      {
+        "team": "Morocco",
+        "p": 0.22545
+      }
+    ]
+  },
+  {
+    "match": 91,
+    "round": "Round of 16",
+    "side_a": [
+      {
+        "team": "Brazil",
+        "p": 0.32505
+      },
+      {
+        "team": "Morocco",
+        "p": 0.22185
+      },
+      {
+        "team": "Japan",
+        "p": 0.18225
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Ecuador",
+        "p": 0.21805
+      },
+      {
+        "team": "France",
+        "p": 0.2031
+      },
+      {
+        "team": "Norway",
+        "p": 0.17585
+      }
+    ]
+  },
+  {
+    "match": 92,
+    "round": "Round of 16",
+    "side_a": [
+      {
+        "team": "Mexico",
+        "p": 0.4207
+      },
+      {
+        "team": "South Korea",
+        "p": 0.12975
+      },
+      {
+        "team": "Ivory Coast",
+        "p": 0.0805
+      }
+    ],
+    "side_b": [
+      {
+        "team": "England",
+        "p": 0.4745
+      },
+      {
+        "team": "Croatia",
+        "p": 0.15635
+      },
+      {
+        "team": "Colombia",
+        "p": 0.0629
+      }
+    ]
+  },
+  {
+    "match": 93,
+    "round": "Round of 16",
+    "side_a": [
+      {
+        "team": "Croatia",
+        "p": 0.23115
+      },
+      {
+        "team": "Colombia",
+        "p": 0.2292
+      },
+      {
+        "team": "Portugal",
+        "p": 0.21315
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Spain",
+        "p": 0.53725
+      },
+      {
+        "team": "Argentina",
+        "p": 0.1521
+      },
+      {
+        "team": "Austria",
+        "p": 0.1056
+      }
+    ]
+  },
+  {
+    "match": 94,
+    "round": "Round of 16",
+    "side_a": [
+      {
+        "team": "United States",
+        "p": 0.2615
+      },
+      {
+        "team": "Turkey",
+        "p": 0.1935
+      },
+      {
+        "team": "Australia",
+        "p": 0.12485
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Belgium",
+        "p": 0.4356
+      },
+      {
+        "team": "Iran",
+        "p": 0.135
+      },
+      {
+        "team": "Czech Republic",
+        "p": 0.09515
+      }
+    ]
+  },
+  {
+    "match": 95,
+    "round": "Round of 16",
+    "side_a": [
+      {
+        "team": "Argentina",
+        "p": 0.5185
+      },
+      {
+        "team": "Uruguay",
+        "p": 0.17475
+      },
+      {
+        "team": "Spain",
+        "p": 0.10875
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Belgium",
+        "p": 0.17045
+      },
+      {
+        "team": "Iran",
+        "p": 0.16725
+      },
+      {
+        "team": "Turkey",
+        "p": 0.16525
+      }
+    ]
+  },
+  {
+    "match": 96,
+    "round": "Round of 16",
+    "side_a": [
+      {
+        "team": "Switzerland",
+        "p": 0.39985
+      },
+      {
+        "team": "Canada",
+        "p": 0.148
+      },
+      {
+        "team": "Austria",
+        "p": 0.0741
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Portugal",
+        "p": 0.352
+      },
+      {
+        "team": "Colombia",
+        "p": 0.3002
+      },
+      {
+        "team": "Croatia",
+        "p": 0.05025
+      }
+    ]
+  },
+  {
+    "match": 97,
+    "round": "Quarter-final",
+    "side_a": [
+      {
+        "team": "France",
+        "p": 0.2087
+      },
+      {
+        "team": "Germany",
+        "p": 0.20055
+      },
+      {
+        "team": "Norway",
+        "p": 0.13795
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Netherlands",
+        "p": 0.1742
+      },
+      {
+        "team": "Japan",
+        "p": 0.169
+      },
+      {
+        "team": "Morocco",
+        "p": 0.1565
+      }
+    ]
+  },
+  {
+    "match": 98,
+    "round": "Quarter-final",
+    "side_a": [
+      {
+        "team": "Spain",
+        "p": 0.38415
+      },
+      {
+        "team": "Argentina",
+        "p": 0.1154
+      },
+      {
+        "team": "Colombia",
+        "p": 0.0985
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Belgium",
+        "p": 0.2839
+      },
+      {
+        "team": "United States",
+        "p": 0.11035
+      },
+      {
+        "team": "Turkey",
+        "p": 0.098
+      }
+    ]
+  },
+  {
+    "match": 99,
+    "round": "Quarter-final",
+    "side_a": [
+      {
+        "team": "Brazil",
+        "p": 0.19045
+      },
+      {
+        "team": "Morocco",
+        "p": 0.119
+      },
+      {
+        "team": "France",
+        "p": 0.11895
+      }
+    ],
+    "side_b": [
+      {
+        "team": "England",
+        "p": 0.3306
+      },
+      {
+        "team": "Mexico",
+        "p": 0.1889
+      },
+      {
+        "team": "Croatia",
+        "p": 0.0785
+      }
+    ]
+  },
+  {
+    "match": 100,
+    "round": "Quarter-final",
+    "side_a": [
+      {
+        "team": "Argentina",
+        "p": 0.43975
+      },
+      {
+        "team": "Uruguay",
+        "p": 0.09845
+      },
+      {
+        "team": "Spain",
+        "p": 0.091
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Portugal",
+        "p": 0.23155
+      },
+      {
+        "team": "Colombia",
+        "p": 0.19145
+      },
+      {
+        "team": "Switzerland",
+        "p": 0.1866
+      }
+    ]
+  },
+  {
+    "match": 101,
+    "round": "Semi-final",
+    "side_a": [
+      {
+        "team": "France",
+        "p": 0.12935
+      },
+      {
+        "team": "Germany",
+        "p": 0.1124
+      },
+      {
+        "team": "Netherlands",
+        "p": 0.1115
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Spain",
+        "p": 0.30395
+      },
+      {
+        "team": "Argentina",
+        "p": 0.11185
+      },
+      {
+        "team": "Belgium",
+        "p": 0.10675
+      }
+    ]
+  },
+  {
+    "match": 102,
+    "round": "Semi-final",
+    "side_a": [
+      {
+        "team": "England",
+        "p": 0.20175
+      },
+      {
+        "team": "Brazil",
+        "p": 0.11985
+      },
+      {
+        "team": "France",
+        "p": 0.08705
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Argentina",
+        "p": 0.35955
+      },
+      {
+        "team": "Portugal",
+        "p": 0.1108
+      },
+      {
+        "team": "Colombia",
+        "p": 0.0883
+      }
+    ]
+  },
+  {
+    "match": 104,
+    "round": "Final",
+    "side_a": [
+      {
+        "team": "Spain",
+        "p": 0.21175
+      },
+      {
+        "team": "Argentina",
+        "p": 0.08285
+      },
+      {
+        "team": "France",
+        "p": 0.0694
+      }
+    ],
+    "side_b": [
+      {
+        "team": "Argentina",
+        "p": 0.2615
+      },
+      {
+        "team": "England",
+        "p": 0.11555
+      },
+      {
+        "team": "Portugal",
+        "p": 0.06715
+      }
+    ]
+  }
+]
