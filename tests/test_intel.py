@@ -46,4 +46,10 @@ def test_extract_empty_records(monkeypatch):
 
 def test_prompts_demand_honesty():
     assert "Never invent players" in officer.EXTRACT_PROMPT
-    assert "actually report" in officer.SCOUT_PROMPT or "actually say" in officer.SCOUT_PROMPT
+    assert "actually state" in officer.SCOUT_PROMPT or "no significant news" in officer.SCOUT_PROMPT
+
+
+def test_team_aliases_normalize():
+    assert officer.normalize_team("usa") == "United States"
+    assert officer.normalize_team("korea") == "South Korea"
+    assert officer.normalize_team("Brazil") == "Brazil"  # already canonical, untouched

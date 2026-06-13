@@ -6,6 +6,8 @@ Used by intel.officer. Never log or print the key.
 
 import json
 import os
+import time
+import urllib.error
 import urllib.request
 
 from octopaul.config import PROJECT_ROOT
@@ -36,12 +38,19 @@ def _key() -> str:
     return k
 
 
+# Transient Groq statuses worth retrying. 413 shows up on the compound models
+# when their server-side web search pulls in too much context on a given run —
+# it is non-deterministic, so a retry often succeeds with a lighter search.
+_RETRYABLE = {413, 429, 500, 502, 503, 529}
+
+
 def chat(
     messages: list[dict],
     model: str = EXTRACT_MODEL,
     json_mode: bool = False,
     temperature: float = 0.2,
     max_tokens: int = 2048,
+    retries: int = 2,
 ) -> dict:
     body: dict = {
         "model": model,
@@ -51,18 +60,28 @@ def chat(
     }
     if json_mode:
         body["response_format"] = {"type": "json_object"}
-    req = urllib.request.Request(
-        API,
-        data=json.dumps(body).encode(),
-        headers={
-            "Authorization": f"Bearer {_key()}",
-            "Content-Type": "application/json",
-            # Groq's edge 403s the default Python-urllib user agent
-            "User-Agent": "octopaul/0.1",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.load(r)
+    data = json.dumps(body).encode()
+    last: Exception | None = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(
+            API,
+            data=data,
+            headers={
+                "Authorization": f"Bearer {_key()}",
+                "Content-Type": "application/json",
+                "User-Agent": "octopaul/0.1",  # Groq edge 403s the default UA
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code in _RETRYABLE and attempt < retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+    raise last  # unreachable, but keeps the type checker honest
 
 
 def text_of(resp: dict) -> str:

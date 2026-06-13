@@ -18,14 +18,30 @@ import json
 from octopaul.config import PROCESSED
 from octopaul.intel.groq_client import EXTRACT_MODEL, SCOUT_MODEL, chat, text_of
 
+# Common abbreviations/inputs -> canonical national-team names. A vague query
+# like "usa" makes the compound model's web search pull in a huge context that
+# Groq rejects with 413; a specific national-team name keeps the search tight.
+_TEAM_ALIASES = {
+    "usa": "United States", "us": "United States", "usmnt": "United States",
+    "uk": "England", "korea": "South Korea", "holland": "Netherlands",
+    "bosnia": "Bosnia and Herzegovina", "czechia": "Czech Republic",
+    "ivory coast": "Côte d'Ivoire", "uae": "United Arab Emirates",
+}
+
+
+def normalize_team(team: str) -> str:
+    t = team.strip()
+    return _TEAM_ALIASES.get(t.lower(), t.title() if t.islower() else t)
+
+
 SCOUT_PROMPT = (
-    "Search for news from the last 3 days about the {team} national football "
-    "team at the 2026 FIFA World Cup. Summarize everything availability-"
-    "relevant that sources actually report: injuries, suspensions, fitness "
-    "doubts, players returning to fitness, AND projected/expected starting "
-    "lineups or selection debates. Name players and cite where each item came "
-    "from. Faithfully summarize what the search returned — only say there is "
-    "no news if the search results genuinely contain none."
+    "Search recent news (last ~3 days) about the {team} men's national soccer "
+    "team's squad for the 2026 FIFA World Cup. In one concise summary report "
+    "only availability-relevant facts the sources actually state — injuries, "
+    "suspensions, fitness doubts, returns to fitness, and projected starting XI "
+    "or selection debates — naming the player and the source for each. Keep it "
+    "brief (a short list, not long quotes). If the sources show no significant "
+    "news, say exactly that."
 )
 
 EXTRACT_PROMPT = (
@@ -48,12 +64,25 @@ def extract_availability(report: str) -> list[dict]:
 
 
 def scout(team: str) -> dict:
-    resp = chat(
-        [{"role": "user", "content": SCOUT_PROMPT.format(team=team)}],
-        model=SCOUT_MODEL,
-        temperature=0.1,
-        max_tokens=4096,  # compound burns tokens on search results + reasoning
-    )
+    team = normalize_team(team)
+    try:
+        resp = chat(
+            [{"role": "user", "content": SCOUT_PROMPT.format(team=team)}],
+            model=SCOUT_MODEL,
+            temperature=0.1,
+            max_tokens=4096,  # compound burns tokens on search results + reasoning
+        )
+    except Exception as e:
+        # Compound web search can fail transiently (413/5xx) even after retries.
+        # Degrade honestly rather than crash the caller / show a raw 500.
+        return {
+            "team": team,
+            "retrieved_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+            "records": [],
+            "report": f"(scouting temporarily unavailable: {e})",
+            "executed_tools": None,
+            "unavailable": True,
+        }
     report = text_of(resp)
     msg = resp.get("choices", [{}])[0].get("message", {})
     tools = msg.get("executed_tools") or resp.get("executed_tools")
