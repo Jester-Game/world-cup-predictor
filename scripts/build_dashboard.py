@@ -367,8 +367,11 @@ $("sbtn").addEventListener("click", async () => {
       body: JSON.stringify({team: $("steam").value})});
     if (d.error) throw d.error;
     renderTable($("sout"), d.records, ["player", "team", "status", "detail"]);
+    if (d.unavailable) {
+      $("sout").appendChild(el("p", d.report || "scouting unavailable", "note"));
+    }
     $("sout").appendChild(el("p", "retrieved " + d.retrieved_utc +
-      " — raw report kept at " + d.saved_to, "note"));
+      (d.saved_to ? " — raw report kept at " + d.saved_to : ""), "note"));
   } catch (e) { clearAndNote($("sout"), "scout failed: " + e); }
   $("sbtn").disabled = false;
 });

@@ -72,28 +72,25 @@ def scout(team: str) -> dict:
             temperature=0.1,
             max_tokens=4096,  # compound burns tokens on search results + reasoning
         )
-    except Exception as e:
-        # Compound web search can fail transiently (413/5xx) even after retries.
-        # Degrade honestly rather than crash the caller / show a raw 500.
-        return {
-            "team": team,
-            "retrieved_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-            "records": [],
-            "report": f"(scouting temporarily unavailable: {e})",
-            "executed_tools": None,
-            "unavailable": True,
-        }
-    report = text_of(resp)
-    msg = resp.get("choices", [{}])[0].get("message", {})
-    tools = msg.get("executed_tools") or resp.get("executed_tools")
+        report = None
+        tools = None
+        unavailable = f"(scouting temporarily unavailable: {e})"
+    else:
+        report = text_of(resp)
+        msg = resp.get("choices", [{}])[0].get("message", {})
+        tools = msg.get("executed_tools") or resp.get("executed_tools")
+        unavailable = None
 
     out = {
         "team": team,
         "retrieved_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "records": extract_availability(report),
-        "report": report,
+        "records": extract_availability(report) if report else [],
+        "report": report if report else unavailable,
         "executed_tools": tools,
+        "unavailable": unavailable is not None,
     }
+    # Always persist (success or degraded), so saved_to is always defined and
+    # the operations record is complete either way.
     intel_dir = PROCESSED / "intel"
     intel_dir.mkdir(parents=True, exist_ok=True)
     path = intel_dir / f"{dt.date.today()}_{team.replace(' ', '_')}.json"
