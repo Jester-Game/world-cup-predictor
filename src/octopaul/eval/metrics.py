@@ -1,11 +1,9 @@
 """Proper scoring rules for probabilistic forecasts, plus odds de-vigging.
 
-Conventions: `probs` is an array-like over mutually exclusive outcomes summing
-to ~1; `outcome_idx` is the index of the realized outcome. Brier here is the
-full multiclass sum-of-squares (certain-and-correct = 0, worst = 2), not the
-halved variant. RPS assumes the outcome ordering is meaningful — for football
-1X2 that is (home, draw, away). De-vigging uses the proportional (basic
-normalization) method, which ignores favourite-longshot bias.
+Brier is the full multiclass sum-of-squares (0 best, 2 worst), not the halved
+variant. RPS assumes a meaningful outcome order — for 1X2 that is (home, draw,
+away). De-vigging uses proportional normalization (ignores favourite-longshot
+bias).
 """
 
 import numpy as np

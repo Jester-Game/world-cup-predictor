@@ -1,7 +1,6 @@
 """Transfermarkt data: davidcariboo Kaggle archive + salimt datalake.
 
-All loaders are lazy (pl.scan_csv) — game_lineups.csv alone is 352 MB.
-Callers .collect() only what they need.
+All loaders are lazy (pl.scan_csv); callers .collect() only what they need.
 """
 
 import polars as pl

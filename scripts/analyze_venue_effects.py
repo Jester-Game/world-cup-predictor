@@ -1,22 +1,9 @@
 """Do venue conditions (altitude, heat) move match outcomes beyond team strength?
 
-A leak-free test on the full martj42 international history (1872 -> present):
-
-  1. Stream Elo once through history, recording each match's PRE-match ratings
-     for both teams (ratings built only from strictly-earlier matches). This is
-     the strength control. We assert no future match feeds a pre-match rating.
-  2. RESIDUAL = actual outcome - Elo-expected outcome. We use two responses:
-       - margin residual: (home_score - away_score) - expected_margin
-       - win residual:    home_win_indicator - expected_score
-  3. Regress the residual on the venue features (altitude shock, heat mismatch)
-     with controls (Elo diff, neutral flag, decade), using plain OLS via numpy
-     least squares with HC1 robust standard errors. Report coefficient, SE, n,
-     and the implied effect at realistic extremes.
-  4. Validity check: recover the well-documented La Paz / Quito home-altitude
-     advantage. If the method can't see that, it can't be trusted on subtler
-     2026 cases.
-  5. Project onto WC2026: Mexico City (2,240 m) for lowland teams, and hot June
-     venues for cold-climate teams. State plainly: signal or noise.
+Leak-free test on full martj42 history: stream pre-match Elo as the strength
+control, take residuals (actual - Elo-expected), regress on venue features
+(altitude shock, heat mismatch) with HC1-robust OLS, validate against the known
+La Paz/Quito altitude advantage, and project onto WC2026 venues.
 
 Run: uv run --no-sync python scripts/analyze_venue_effects.py
 """
@@ -46,12 +33,7 @@ from octopaul.models.elo import (
     k_factor,
 )
 
-# Expected goal margin from an Elo win-probability. eloratings has no goals
-# model, so we use the standard logistic-to-margin map calibrated to football:
-# a coin-flip (We=0.5) implies 0 expected margin; the slope below gives ~ +1.0
-# goal of expected margin to a team that is ~75% to win. It is a fixed,
-# data-independent transform, so it introduces no leakage and only sets the
-# units of the margin residual.
+# Logistic-to-margin slope: maps an Elo win-prob to an expected goal margin.
 _MARGIN_SLOPE = 2.7
 
 
@@ -62,16 +44,10 @@ def expected_margin(we: float) -> float:
 
 
 def stream_prematch_elo(df: pl.DataFrame) -> pl.DataFrame:
-    """Single pass over sorted history; emit PRE-match ratings per match.
+    """Single date-ordered pass over history, emitting PRE-match ratings per match.
 
-    Replicates octopaul.models.elo (same K, goal multiplier, home advantage,
-    zero-sum update). For each match we record the home/away rating as they
-    stood *before* the match, then apply the update for subsequent matches.
-
-    Leak-free by construction: a match's pre-match ratings are read before its
-    own result is folded in, and history is processed in date order, so no
-    later match can influence an earlier match's pre-match ratings. The
-    accompanying test asserts this on a constructed example.
+    Replicates octopaul.models.elo; leak-free by construction (a match's pre-match
+    ratings are read before its own result is folded in).
     """
     df = df.sort("date", maintain_order=True)
     ratings: dict[str, float] = {}
@@ -110,12 +86,7 @@ def stream_prematch_elo(df: pl.DataFrame) -> pl.DataFrame:
 
 
 def ols_hc1(y: np.ndarray, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """OLS with HC1 (heteroskedasticity-robust) standard errors.
-
-    Returns (beta, se). X must include an intercept column. HC1 is the standard
-    robust SE; football residuals are heteroskedastic across eras and strength
-    gaps, so plain OLS SEs would understate uncertainty.
-    """
+    """OLS with HC1 robust standard errors; returns (beta, se). X must include an intercept column."""
     n, k = X.shape
     XtX_inv = np.linalg.pinv(X.T @ X)
     beta = XtX_inv @ (X.T @ y)
@@ -143,9 +114,7 @@ def build_features() -> pl.DataFrame:
     p = add_elevation(p, city_col="city")
     p = add_heat(p, city_col="city", date_col="date")
 
-    # Team home baselines (computed over full history; used as static per-team
-    # constants — the leakage discipline is on the Elo strength control, the
-    # baselines are a team-identity attribute, not an outcome).
+    # Team home baselines (static per-team constants, not outcomes).
     elev_base = home_elevation_baselines(p).select(
         "team", pl.col("home_elev_m"), pl.col("home_city").alias("home_elev_city")
     )
@@ -173,8 +142,7 @@ def build_features() -> pl.DataFrame:
         how="left",
     )
 
-    # Fill any baseline gaps (teams with no non-neutral home games) with lowland
-    # / temperate defaults so they don't drop out silently.
+    # Fill baseline gaps with lowland/temperate defaults.
     p = p.with_columns(
         pl.col("home_base_elev").fill_null(50.0),
         pl.col("away_base_elev").fill_null(50.0),
@@ -182,21 +150,16 @@ def build_features() -> pl.DataFrame:
         pl.col("away_base_heat").fill_null(0.5),
     )
 
-    # Altitude shock for each side = venue elevation - that team's home elevation
-    # (km units so coefficients read per-1000m). Positive = playing higher than
-    # home (thin-air disadvantage hypothesis: visitor underperforms).
+    # Altitude shock = venue elevation - team home elevation (km; positive = higher than home).
     p = p.with_columns(
         ((pl.col("venue_elev_m") - pl.col("home_base_elev")) / 1000.0).alias("home_alt_shock_km"),
         ((pl.col("venue_elev_m") - pl.col("away_base_elev")) / 1000.0).alias("away_alt_shock_km"),
-        # Heat mismatch: venue heat minus team's home-climate baseline.
-        # Positive = venue hotter than the team is used to.
+        # Heat mismatch = venue heat - team home-climate baseline.
         (pl.col("venue_heat") - pl.col("home_base_heat")).alias("home_heat_mismatch"),
         (pl.col("venue_heat") - pl.col("away_base_heat")).alias("away_heat_mismatch"),
     )
 
-    # Relative (home-minus-away) venue stress: the part of the venue that helps
-    # the home side relative to the away side. The home team is usually at/near
-    # home, so this is dominated by how alien the venue is to the *visitor*.
+    # Relative (away-minus-home) venue stress.
     p = p.with_columns(
         (pl.col("away_alt_shock_km") - pl.col("home_alt_shock_km")).alias("rel_alt_shock_km"),
         (pl.col("away_heat_mismatch") - pl.col("home_heat_mismatch")).alias("rel_heat_mismatch"),
@@ -215,8 +178,7 @@ def build_features() -> pl.DataFrame:
         (pl.col("elo_home_pre") - pl.col("elo_away_pre")).alias("elo_diff"),
     )
 
-    # Elo expectations (the strength control). expected_score is vectorized by
-    # hand here for speed.
+    # Elo expectations (strength control), vectorized.
     dr = p["elo_diff"].to_numpy() + np.where(p["neutral"].to_numpy(), 0.0, HOME_ADVANTAGE)
     we = 1.0 / (1.0 + 10.0 ** (-dr / 400.0))
     exp_margin = np.array([expected_margin(w) for w in we])
@@ -229,8 +191,7 @@ def build_features() -> pl.DataFrame:
         (pl.col("home_result") - pl.col("elo_we")).alias("result_resid"),
     )
 
-    # Warm-up filter: both teams need a rating history, else pre-match Elo is the
-    # 1500 prior and the residual is meaningless. Require >= 5 prior games each.
+    # Warm-up filter: require >= 5 prior games each so pre-match Elo is meaningful.
     p = p.filter((pl.col("games_home_pre") >= 5) & (pl.col("games_away_pre") >= 5))
     return p
 
@@ -274,13 +235,7 @@ def regress(p: pl.DataFrame, response: str, feature: str, label: str) -> dict:
 
 
 def altitude_validity_check(p: pl.DataFrame) -> dict:
-    """Recover the known La Paz / Quito home-altitude advantage.
-
-    For Bolivia and Ecuador playing AT HOME at extreme altitude (>= 2500 m),
-    compare their mean win-residual (actual - Elo-expected) to zero. A positive
-    residual means they beat their Elo expectation at altitude — the documented
-    effect. This is the litmus test for whether the method has any power.
-    """
+    """Recover the known La Paz / Quito home-altitude advantage (litmus test for method power)."""
     out = {}
     for team, city in [("Bolivia", "La Paz"), ("Ecuador", "Quito")]:
         home_hi = p.filter(
@@ -308,8 +263,7 @@ def altitude_validity_check(p: pl.DataFrame) -> dict:
 
 
 def coverage_report(p: pl.DataFrame) -> dict:
-    """City-matching coverage: overall, and on the matches that actually carry
-    altitude shock (where coverage matters most)."""
+    """City-matching coverage, overall and on matches carrying altitude shock."""
     total = p.height
     matched = int(p["elev_matched"].sum())
     big_shock = p.filter(pl.col("rel_alt_shock_km").abs() >= 1.0)
@@ -372,12 +326,9 @@ def main() -> None:
 
     results = {}
 
-    # Headline altitude spec: the VISITOR-CLIMBS-TO-ALTITUDE case, which is
-    # exactly the WC2026 Mexico City scenario (a lowland team plays a side that
-    # is at/near its own home altitude). We restrict to matches where the home
-    # team is within 300 m of its own home baseline, so `away_alt_shock_km`
-    # isolates "the visitor had to climb" rather than mixing in the symmetric
-    # "home team descended" case (which dilutes the pooled rel-shock estimate).
+    # Headline altitude spec: visitor-climbs-to-altitude (the WC2026 Mexico City
+    # case). Restrict to home team within 300 m of its baseline so away_alt_shock_km
+    # isolates the visitor's climb.
     climb = p.filter(pl.col("home_alt_shock_km").abs() < 0.3)
     climb_specs = [
         ("result_resid", "away_alt_shock_km", climb,
@@ -417,19 +368,19 @@ def main() -> None:
             f"t = {r['t']:+.2f}  p = {r['p']:.2e}  n = {r['n']:,} {sig}"
         )
 
-    # Headline altitude effect = the visitor-climb spec (decision-relevant).
+    # Headline = visitor-climb spec.
     alt_w = results[("climb", "result_resid")]
     alt_m = results[("climb", "margin_resid")]
     heat_w = results[("result_resid", "rel_heat_mismatch")]
     print("\n--- EFFECT SIZE at extremes ---")
-    # Sea-level team (home_elev ~50m) playing at 2240m: shock ~ +2.19 km.
+    # Sea-level team at 2240 m: shock ~ +2.19 km.
     shock = (2240.0 - 50.0) / 1000.0
     print(
         f"  Lowland team climbing to 2,240 m (Mexico City), shock = {shock:.2f} km:\n"
         f"      win-prob shift to the altitude-adapted side = {alt_w['coef'] * shock:+.3f}\n"
         f"      goal-margin shift                           = {alt_m['coef'] * shock:+.2f} goals"
     )
-    # Cold team (heat_base ~0.13) in a hot tropical-summer venue (heat ~0.95):
+    # Cold team (heat_base ~0.13) in a hot venue (heat ~0.95).
     heat_gap = 0.95 - 0.13
     print(
         f"  Cold-climate team in hot venue, heat mismatch = {heat_gap:.2f}:\n"
@@ -448,7 +399,7 @@ def main() -> None:
         f"({alt_m['coef'] * visitor_shock_km:+.2f} goals)"
     )
 
-    # Concrete hot-venue June case: Norway (cold) at a hot host. WC2026 June.
+    # Hot-venue June case: Norway (cold) at a hot host.
     norway_lat = city_latitude("Oslo")[0]
     norway_base = round(sum(heat_index(norway_lat, m) for m in range(1, 13)) / 12.0, 4)
     for venue, lat in [("Dallas", 32.8), ("Houston", 29.8), ("Monterrey", 25.7)]:

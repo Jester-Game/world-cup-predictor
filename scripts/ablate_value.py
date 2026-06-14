@@ -1,44 +1,19 @@
 """Does squad market value improve match predictions out of sample?
 
-For each held-out World Cup (2022, 2018) this script scores, on exactly the
-same 64 matches and outcome rules as scripts/backtest.py:
-
-- B1          time-decayed Dixon-Coles at xi = 0.0018 (the backtest baseline)
-- B2          value stack: multinomial logit on (ln DC probs, log squad
-              value difference), octopaul.models.value_stack
-- B2_placebo  the same stack fitted WITHOUT the value feature — pure DC
-              recalibration. If B2 beats B1 but B2_placebo does too, the
-              gain is stacking calibration, not market-value information.
+For each held-out World Cup (2022, 2018), scored on the same 64 matches and
+outcome rules as scripts/backtest.py:
+- B1          time-decayed Dixon-Coles at xi = 0.0018 (backtest baseline)
+- B2          value stack: multinomial logit on (ln DC probs, log squad value diff)
+- B2_placebo  the same stack WITHOUT the value feature — isolates whether any
+              gain is market-value information or just stacking calibration
 - uniform     (1/3, 1/3, 1/3), added by the harness.
 
-Squad value feature (see value_stack.squad_log_values for caveats): players
-are linked to senior national teams via the salimt national_performances
-career table (no per-season dates exist in this snapshot — the membership
-side is therefore a talent-pool approximation); each player's value is his
-last Transfermarkt valuation on/before the query date, kept only if recent
-(ACTIVE_DAYS); the team aggregate is ln(sum of top-18 values), null when
-fewer than MIN_PLAYERS active valued players (coverage too thin — e.g.
-Saudi Arabia's link is broken upstream, Qatar 2022 / Panama 2018 have <=5
-valued players). On test matches where either team is uncovered the value
-term contributes zero, so B2 degrades to recalibrated DC there.
+The value feature aggregates ln(sum of top-18 Transfermarkt valuations) per
+squad (null when coverage is too thin; see value_stack.squad_log_values). Stack
+training is pre-cutoff and out-of-sample for the DC inputs (yearly time folds);
+every frame passes assert_no_leakage and valuations are hard-filtered to cutoff.
 
-Stack training is strictly pre-cutoff AND out-of-sample for the DC inputs:
-yearly time folds — a fold's DC model is fitted through the fold cutoff and
-produces probabilities only for the following year of internationals (folds
-whose DC training window would be under a year are dropped). Outcomes use
-the same convention as the backtest: the 120-minute score decides, so a
-shootout is a draw (martj42 scores are recorded before shootouts).
-
-No-leakage discipline: every training frame passes assert_no_leakage, the
-valuation table is hard-filtered to the cutoff before any feature is built,
-and squad_log_values only ever looks backward in time (unit-tested against
-poisoned future valuations in tests/test_value_stack.py).
-
-Outputs: data/processed/backtests/<tournament>_value.csv (per-match,
-per-model, with the log-value difference and whether the value feature was
-active) plus printed coverage tables, stack fit summaries, mean metrics,
-paired differences with standard errors, and the matches where B2 helped /
-hurt most.
+Outputs: data/processed/backtests/<tournament>_value.csv plus printed summaries.
 """
 
 import argparse
@@ -57,12 +32,11 @@ from octopaul.models.value_stack import fit_value_stack, squad_log_values
 
 XI = 0.0018
 N_GROUP_MATCHES = 48
-TRAIN_START_YEARS = 3  # stack folds reach back at most this far before cutoff
-MIN_DC_WINDOW_DAYS = 365  # drop folds whose DC training window is shorter
+TRAIN_START_YEARS = 3  # folds reach back at most this far
+MIN_DC_WINDOW_DAYS = 365  # drop folds with a shorter DC window
 OUT_DIR = PROCESSED / "backtests"
 
-# Known first-match dates, used to VERIFY the data-derived cutoff
-# (identical to scripts/backtest.py).
+# Known first-match dates, used to verify the data-derived cutoff.
 TOURNAMENTS = {
     "wc2022": (2022, dt.date(2022, 11, 20)),
     "wc2018": (2018, dt.date(2018, 6, 14)),
@@ -78,16 +52,12 @@ TM_NAME_ALIASES = {
 TM_TEAM_SUPPLEMENT = {"Cameroon": 3434}
 
 
-# ---------------------------------------------------------------------------
-# replicated verbatim-in-spirit from scripts/backtest.py so both scripts
-# score the SAME matches under the SAME outcome rules (scripts are not a
-# package, so the function cannot be imported)
-# ---------------------------------------------------------------------------
+# Replicated from scripts/backtest.py so both scripts score the same matches
+# under the same outcome rules (scripts are not a package).
 
 
 def build_outcomes(wc: pl.DataFrame, shootouts: pl.DataFrame) -> pl.DataFrame:
-    """Attach outcome_idx (0 home / 1 draw / 2 away on the 120' score) and
-    stage; cross-check shootout rows really are level in results.csv."""
+    """Attach outcome_idx (0 home / 1 draw / 2 away on the 120' score) and stage; cross-check shootouts are level."""
     so = wc.join(
         shootouts, on=["date", "home_team", "away_team"], how="inner"
     ).filter(pl.col("home_score") != pl.col("away_score"))
@@ -130,14 +100,11 @@ def paired_diff(
     return float(d.mean()), se, n
 
 
-# ---------------------------------------------------------------------------
-# squad value plumbing
-# ---------------------------------------------------------------------------
+# Squad value plumbing.
 
 
 def build_team_link() -> pl.DataFrame:
-    """(team, player_id) for senior national teams, with `team` in martj42
-    naming. Players capped 0 times (squad call-up only) are dropped."""
+    """(team, player_id) for senior national teams in martj42 naming; uncapped players dropped."""
     nt = tm.national_teams().collect()
     team_ids = dict(zip(nt["name"], nt["national_team_id"]))
     team_ids.update(TM_TEAM_SUPPLEMENT)
@@ -198,17 +165,13 @@ def coverage_table(
     return cov
 
 
-# ---------------------------------------------------------------------------
-# stack training: time-folded out-of-sample DC probabilities, pre-cutoff only
-# ---------------------------------------------------------------------------
+# Stack training: time-folded out-of-sample DC probabilities, pre-cutoff only.
 
 
 def build_stack_training(
     playable: pl.DataFrame, cutoff: dt.date, link: pl.DataFrame, vals: pl.DataFrame
 ) -> pl.DataFrame:
-    """One row per pre-cutoff international where the fold DC model knows
-    both teams and both teams have squad-value coverage at the match date:
-    (p_home, p_draw, p_away, log_value_diff, outcome_idx)."""
+    """One row per pre-cutoff international with value coverage: (p_home, p_draw, p_away, log_value_diff, outcome_idx)."""
     fold_cutoffs = []
     for years_back in range(TRAIN_START_YEARS, 0, -1):
         fc = cutoff - dt.timedelta(days=365 * years_back)
@@ -277,9 +240,7 @@ def build_stack_training(
     return pl.concat(frames)
 
 
-# ---------------------------------------------------------------------------
-# per-tournament run
-# ---------------------------------------------------------------------------
+# Per-tournament run.
 
 
 def run_tournament(
@@ -320,7 +281,7 @@ def run_tournament(
         print(f"{name}: coverage too poor (<24/32 teams) — skipping ablation")
         return pl.DataFrame()
 
-    # ---- stack training (pre-cutoff, DC out-of-sample via time folds) ----
+    # Stack training (pre-cutoff, DC out-of-sample via time folds).
     print(f"\n--- {name}: stack training folds ---")
     train_rows = build_stack_training(playable, cutoff, link, vals)
     dc_probs = train_rows.select("p_home", "p_draw", "p_away").to_numpy()
@@ -331,13 +292,12 @@ def run_tournament(
     print(f"  B2         {stack.summary()}")
     print(f"  B2_placebo {placebo.summary()}")
 
-    # ---- B1: the backtest baseline DC, fitted through the real cutoff ----
+    # B1: backtest baseline DC, fitted through the real cutoff.
     train = playable.filter(pl.col("date") <= cutoff)
     assert_no_leakage(train, cutoff)
     b1 = dixon_coles.fit(results=train, through=cutoff, xi=XI)
 
-    # verify the reduction property on a real fixture: identity coefficients
-    # reproduce B1 exactly (also unit-tested in tests/test_value_stack.py)
+    # Verify identity coefficients reproduce B1 exactly.
     from octopaul.models.value_stack import ValueStack
 
     ident = ValueStack(1.0, 0.0, 0.0, n_train=0)

@@ -1,19 +1,10 @@
 """Model-agnostic ablation harness: score any set of models on the same
 matches with the same proper scoring rules.
 
-Every model is reduced to a single interface — a callable
-
-    probs(home_team: str, away_team: str, neutral: bool) -> (pH, pD, pA)
-
-so Elo+outcome-head, Dixon-Coles at any xi, and future layers
-(player-informed strengths, the event engine, market odds) all plug into
-the SAME table and are directly comparable. A 'uniform' (1/3, 1/3, 1/3)
-reference model is always added; any model that cannot beat it on a metric
-is not earning its keep on that metric.
-
-The harness is intentionally dumb: it does not fit anything and does not
-know about cutoffs. Leakage discipline lives with the caller, with
-`assert_no_leakage` provided to make that check one line.
+Every model is a callable probs(home, away, neutral) -> (pH, pD, pA), so all
+layers plug into one comparable table. A 'uniform' (1/3, 1/3, 1/3) reference is
+always added. The harness fits nothing and knows no cutoffs; leakage discipline
+lives with the caller (`assert_no_leakage` makes the check one line).
 """
 
 from __future__ import annotations
@@ -38,10 +29,7 @@ def uniform_probs(home_team: str, away_team: str, neutral: bool) -> tuple[float,
 def assert_no_leakage(
     df: pl.DataFrame, cutoff: dt.date, date_col: str = "date"
 ) -> None:
-    """Raise AssertionError if any row in `df` postdates `cutoff`.
-
-    Call this on every training frame before fitting in a backtest.
-    """
+    """Raise AssertionError if any row in `df` postdates `cutoff`."""
     bad = df.filter(pl.col(date_col) > cutoff).height
     if bad:
         raise AssertionError(
@@ -57,15 +45,10 @@ def score_models(
     """Score every model on every match.
 
     `matches` must carry REQUIRED_COLS; `outcome_idx` is 0/1/2 for
-    home-win/draw/away-win (a knockout match decided on penalties is a
-    draw — the 120-minute result is what the models predict). All other
-    columns (date, stage, ...) are passed through to the per-match table.
-
-    Returns (per_match, summary):
-    - per_match: long table, one row per (match, model), with the input
-      columns plus model, p_home, p_draw, p_away, brier, log_loss, rps.
-    - summary: per model, n and mean brier / log_loss / rps, sorted by
-      mean brier. Includes the always-added 'uniform' reference.
+    home-win/draw/away-win (a penalty shootout counts as a draw). Other columns
+    pass through. Returns (per_match, summary): per_match is one row per
+    (match, model) with metrics; summary is mean metrics per model sorted by
+    brier, including the 'uniform' reference.
     """
     missing = [c for c in REQUIRED_COLS if c not in matches.columns]
     if missing:
@@ -105,8 +88,7 @@ def score_models(
 
 
 def summarize(per_match: pl.DataFrame) -> pl.DataFrame:
-    """Mean metrics per model from a per-match long table (or any filtered
-    subset of one, e.g. group stage only)."""
+    """Mean metrics per model from a per-match long table (or a filtered subset)."""
     return (
         per_match.group_by("model")
         .agg(

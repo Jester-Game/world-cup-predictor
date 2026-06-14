@@ -1,45 +1,20 @@
 """Does a CALIBRATION layer on top of Dixon-Coles improve out-of-sample 1X2
 predictions? A rigorous, leak-free ablation.
 
-Motivation (live ledger): octopaul is OVERCONFIDENT on favourites and
-UNDERWEIGHTS draws — it priced Switzerland at 89.3% (market 80.1%) and the draw
-at 8.0% (market 14.1%) vs Qatar and lost the row when it drew; it similarly
-underweighted the Canada–Bosnia draw. A clearly-reported NULL is a fully
-successful, honest outcome here — the question is whether calibration EARNS
-being wired into the live model, not whether we can make it look good.
+For each held-out World Cup (2022, 2018), scored on the same 64 matches and
+outcome rules as scripts/backtest.py:
+- B1        time-decayed Dixon-Coles at xi = 0.0018 (backtest baseline)
+- C_temp    temperature scaling   p_i' ∝ p_i^(1/T)
+- C_shrink  linear shrinkage       p' = (1-a)p + a·r, r = pre-cutoff H/D/A rate
+- C_platt   matrix-Platt           softmax(W·ln p + b)
+- uniform   (1/3, 1/3, 1/3), added by the harness.
 
-For each held-out World Cup (2022, 2018) this scores, on exactly the same 64
-matches and outcome rules as scripts/backtest.py / scripts/ablate_value.py:
+Calibration parameters are fit on DC probabilities that are out-of-sample for
+the fitting matches (yearly time folds, every frame passes assert_no_leakage; the
+held-out WC is never touched). Also prints DRAW-calibration and FAVOURITE-bucket
+reliability diagnostics. A clearly-reported NULL is a fully successful outcome.
 
-- B1            time-decayed Dixon-Coles at xi = 0.0018 (the backtest baseline)
-- C_temp        temperature scaling   p_i' ∝ p_i^(1/T)
-- C_shrink      linear shrinkage       p' = (1-a)p + a·r, r = pre-cutoff H/D/A rate
-- C_platt       matrix-Platt           softmax(W·ln p + b)  (draw-targeted general map)
-- uniform       (1/3, 1/3, 1/3), added by the harness.
-
-CRITICAL leakage discipline. The calibration parameters are fit on DC
-probabilities that are themselves OUT-OF-SAMPLE for the fitting matches — yearly
-time folds exactly like scripts/ablate_value.py: a fold's DC model is fitted
-through the fold cutoff and produces probabilities only for the FOLLOWING year
-of internationals. Fitting on in-sample DC probs would let the map memorize. The
-shrinkage base rate r is the empirical H/D/A frequency of those same pre-cutoff
-fold matches. Every training frame passes assert_no_leakage; the held-out WC is
-never touched during fitting. Outcomes use the backtest convention: the
-120-minute score decides, so a shootout is a DRAW (martj42 records the score
-before shootouts, and this is cross-checked against shootouts.csv).
-
-Beyond the headline paired differences this prints two diagnostics that test the
-ledger's claims directly:
-- DRAW calibration: bin matches by predicted draw probability, compare predicted
-  vs realized draw frequency — is B1 really underweighting draws, or were
-  Qatar / Canada just variance?
-- FAVOURITE-bucket reliability: among predictions > 0.7 on the top outcome,
-  predicted vs realized — is B1 genuinely overconfident on favourites?
-
-Outputs: data/processed/backtests/<tournament>_calibration.csv (per-match,
-per-model) plus printed fold summaries, fitted parameters (the overconfidence
-verdict T), mean metrics, paired differences with standard errors, and the two
-diagnostics — for each tournament and pooled.
+Outputs: data/processed/backtests/<tournament>_calibration.csv plus printed summaries.
 """
 
 import argparse
@@ -61,31 +36,27 @@ from octopaul.models.calibration import (
 
 XI = 0.0018
 N_GROUP_MATCHES = 48
-TRAIN_START_YEARS = 4  # calibration folds reach back at most this far
-MIN_DC_WINDOW_DAYS = 365  # drop folds whose DC training window is shorter
+TRAIN_START_YEARS = 4  # folds reach back at most this far
+MIN_DC_WINDOW_DAYS = 365  # drop folds with a shorter DC window
 OUT_DIR = PROCESSED / "backtests"
 
 B1 = f"B1_dc_xi{XI:.4f}"
 DRAW_BINS = ((0.0, 0.18), (0.18, 0.24), (0.24, 0.30), (0.30, 1.0))
 FAVOURITE_THRESHOLD = 0.7
 
-# Known first-match dates, used to VERIFY the data-derived cutoff
-# (identical to scripts/backtest.py and scripts/ablate_value.py).
+# Known first-match dates, used to verify the data-derived cutoff.
 TOURNAMENTS = {
     "wc2022": (2022, dt.date(2022, 11, 20)),
     "wc2018": (2018, dt.date(2018, 6, 14)),
 }
 
 
-# ---------------------------------------------------------------------------
-# replicated verbatim-in-spirit from scripts/backtest.py so all scripts score
-# the SAME matches under the SAME outcome rules (scripts are not a package).
-# ---------------------------------------------------------------------------
+# Replicated from scripts/backtest.py so all scripts score the same matches
+# under the same outcome rules (scripts are not a package).
 
 
 def build_outcomes(wc: pl.DataFrame, shootouts: pl.DataFrame) -> pl.DataFrame:
-    """Attach outcome_idx (0 home / 1 draw / 2 away on the 120' score) and
-    stage; cross-check shootout rows really are level in results.csv."""
+    """Attach outcome_idx (0 home / 1 draw / 2 away on the 120' score) and stage; cross-check shootouts are level."""
     so = wc.join(
         shootouts, on=["date", "home_team", "away_team"], how="inner"
     ).filter(pl.col("home_score") != pl.col("away_score"))
@@ -139,19 +110,13 @@ def paired_diff(
     return float(d.mean()), se, n
 
 
-# ---------------------------------------------------------------------------
-# calibration training: time-folded out-of-sample DC probabilities, pre-cutoff
-# only (mirrors ablate_value.build_stack_training).
-# ---------------------------------------------------------------------------
+# Calibration training: time-folded out-of-sample DC probabilities, pre-cutoff only.
 
 
 def build_calibration_training(
     playable: pl.DataFrame, cutoff: dt.date
 ) -> pl.DataFrame:
-    """One row per pre-cutoff international where a fold's DC model — fitted
-    only through the fold cutoff — knows both teams: (p_home, p_draw, p_away,
-    outcome_idx). The DC probs are out-of-sample for the row's match.
-    """
+    """One row per pre-cutoff international with out-of-sample DC probs (p_home, p_draw, p_away, outcome_idx)."""
     fold_cutoffs = []
     for years_back in range(TRAIN_START_YEARS, 0, -1):
         fc = cutoff - dt.timedelta(days=365 * years_back)
@@ -173,7 +138,7 @@ def build_calibration_training(
             & pl.col("home_team").is_in(sorted(known))
             & pl.col("away_team").is_in(sorted(known))
         ).with_columns(outcome_expr())
-        assert_no_leakage(fold, cutoff)  # fold is strictly pre-cutoff too
+        assert_no_leakage(fold, cutoff)  # fold is strictly pre-cutoff
 
         probs = [
             dc.outcome_probs(r["home_team"], r["away_team"], r["neutral"])
@@ -193,16 +158,11 @@ def build_calibration_training(
     return pl.concat(frames)
 
 
-# ---------------------------------------------------------------------------
-# diagnostics
-# ---------------------------------------------------------------------------
+# Diagnostics.
 
 
 def draw_calibration_table(per_match: pl.DataFrame, model: str) -> pl.DataFrame:
-    """Bin matches by the model's predicted draw probability; compare it to the
-    realized draw frequency. Tests the 'draws are underweighted' claim: if
-    realized_draw_freq systematically exceeds mean_pred_draw, the model under-
-    predicts draws."""
+    """Bin matches by predicted draw probability vs realized draw frequency."""
     rows = per_match.filter(pl.col("model") == model)
     pd = rows["p_draw"].to_numpy()
     is_draw = (rows["outcome_idx"].to_numpy() == 1).astype(float)
@@ -229,8 +189,7 @@ def draw_calibration_table(per_match: pl.DataFrame, model: str) -> pl.DataFrame:
 
 
 def favourite_reliability(per_match: pl.DataFrame, model: str) -> dict:
-    """Among predictions with top-outcome probability > FAVOURITE_THRESHOLD,
-    mean predicted vs realized hit rate. Overconfidence ⇒ realized < predicted."""
+    """Mean predicted vs realized hit rate among top-outcome probs > FAVOURITE_THRESHOLD."""
     rows = per_match.filter(pl.col("model") == model)
     p = rows.select("p_home", "p_draw", "p_away").to_numpy()
     fav_p = p.max(axis=1)
@@ -245,9 +204,7 @@ def favourite_reliability(per_match: pl.DataFrame, model: str) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# per-tournament run
-# ---------------------------------------------------------------------------
+# Per-tournament run.
 
 
 def run_tournament(
@@ -271,7 +228,7 @@ def run_tournament(
 
     print(f"\n{'=' * 72}\n{name}: cutoff {cutoff}, test n={wc.height}")
 
-    # ---- calibration training (pre-cutoff, DC out-of-sample via time folds) --
+    # Calibration training (pre-cutoff, DC out-of-sample via time folds).
     print(f"\n--- {name}: calibration training folds ---")
     train_rows = build_calibration_training(playable, cutoff)
     dc_probs = train_rows.select("p_home", "p_draw", "p_away").to_numpy()
@@ -290,12 +247,12 @@ def run_tournament(
     print(f"  C_shrink   {shrink.summary()}")
     print(f"  C_platt    {platt.summary()}")
 
-    # ---- B1: the backtest baseline DC, fitted through the real cutoff ----
+    # B1: backtest baseline DC, fitted through the real cutoff.
     train = playable.filter(pl.col("date") <= cutoff)
     assert_no_leakage(train, cutoff)
     b1 = dixon_coles.fit(results=train, through=cutoff, xi=XI)
 
-    # verify each map reduces to B1 at its null parameter on a real fixture
+    # Verify each map reduces to B1 at its null parameter.
     from octopaul.models.calibration import (
         PlattCalibration,
         ShrinkageCalibration,

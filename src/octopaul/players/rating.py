@@ -1,15 +1,7 @@
 """M1 player rating v1 — heuristic, deliberately NOT wired into predictions.
 
-rating = z-score of log10(latest market value), the best-validated single
-public proxy for international player quality. Club form (per-90s) and
-availability are carried as separate columns rather than folded into one
-opaque number. This module makes the player layer inspectable; it enters
-the prediction chain only when the L2 ablation harness demonstrates a
-calibration gain over the team-level baseline (docs/design.md).
-
-Team strength v1 = mean rating of the squad's top 18 by rating (a crude
-XI+bench proxy until the expected-XI model M2 exists), with coverage
-columns so missing-data teams are visibly uncertain, never silently equal.
+rating = z-score of log10(latest market value); team strength v1 = mean rating
+of the squad's top 18, with coverage columns flagging missing-data teams.
 """
 
 import numpy as np

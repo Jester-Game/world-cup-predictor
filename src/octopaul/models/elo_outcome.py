@@ -1,33 +1,23 @@
 """Three-way outcome head on top of Elo ratings (the B0 baseline).
 
-Elo's expected score is a two-outcome quantity; it says nothing about how
-often a given rating gap produces a draw. This module fits a multinomial
-(softmax) logistic regression mapping a single feature
+Multinomial (softmax) logistic regression on a single feature
 
     x = (elo_home - elo_away + HOME_ADVANTAGE * (not neutral)) / 400
 
-to P(home win), P(draw), P(away win). Away win is the reference class, so
-the model has 4 free parameters: intercept and slope for the home-win and
-draw logits. Implemented with numpy + scipy.optimize (no sklearn).
+mapping to P(home win), P(draw), P(away win). Away win is the reference class,
+so 4 free parameters (intercept and slope for the home-win and draw logits).
+numpy + scipy.optimize, no sklearn.
 
-Training: a single chronological Elo pass over ALL played matches up to
-`through` (full history seeds the ratings), but only matches from
-TRAIN_START (2000-01-01) onward contribute (pre-match rating, outcome)
-pairs to the regression — early-history ratings are too far from
-converged to be useful features. The Elo ratings as of the cutoff are
-kept on the fitted model (`.ratings`) so callers do not need a second
-pass via compute_elo.
+Training: one chronological Elo pass over all played matches up to `through`
+seeds the ratings, but only matches from TRAIN_START (2000-01-01) contribute
+(pre-match rating, outcome) pairs. The cutoff ratings are kept on the model
+(`.ratings`) so callers need no second compute_elo pass.
 
-Honest caveats:
-- One feature only. No team-specific draw propensity, no rest days, no
-  competition effect on draw rates. This is deliberately the dumbest
-  defensible baseline for ablation purposes.
-- The draw probability of a softmax in a scalar feature is unimodal in x;
-  that matches football intuition (draws peak between evenly rated sides)
-  but is an assumption, not a finding.
-- Monotonicity of P(home) (increasing) and P(away) (decreasing) in the
-  rating difference is checked after fitting on a grid of +/-1200 Elo
-  points and the fit raises RuntimeError if violated.
+Caveats:
+- One feature only; deliberately the dumbest defensible baseline.
+- Draw probability is unimodal in x (an assumption, matching intuition).
+- Monotonicity of P(home) up and P(away) down in the rating gap is checked
+  post-fit on a +/-1200 Elo grid; the fit raises if violated.
 """
 
 from __future__ import annotations
@@ -104,10 +94,9 @@ def fit_elo_outcome(
 ) -> EloOutcomeModel:
     """Fit the softmax head on internationals through `through`.
 
-    Runs the eloratings.net update rule (same constants as
-    octopaul.models.elo.compute_elo) over the full played history, harvests
-    (pre-match elo diff, outcome) pairs for matches on/after TRAIN_START,
-    and maximizes the multinomial likelihood.
+    Runs the elo update (same constants as compute_elo) over full history,
+    harvests (pre-match elo diff, outcome) pairs from TRAIN_START on, and
+    maximizes the multinomial likelihood.
     """
     if isinstance(through, str):
         through = dt.date.fromisoformat(through)

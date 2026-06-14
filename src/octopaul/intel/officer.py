@@ -1,15 +1,8 @@
 """Intelligence officer: web-searches team news, returns structured availability.
 
-Two stages: groq/compound-mini performs the web search SERVER-SIDE (Groq's
-built-in tools), then llama-3.1-8b-instant converts the findings into strict
-JSON records. The boundary from docs/design.md holds: nothing here is a
-probability; every output carries provenance and a retrieval timestamp and
-enters M3 availability as ordinary, logged, human-auditable data.
-
-Honesty notes baked into the format: status values are what sources REPORT,
-not ground truth; compound may surface stale or wrong articles, so records
-keep the raw scouting report alongside for audit. Budget: scout only teams
-with a match in the next ~48h, not all 48 squads daily.
+Stage 1 (SCOUT_MODEL) web-searches server-side; stage 2 (EXTRACT_MODEL) converts
+findings to strict JSON. Status values are what sources REPORT, not ground truth;
+the raw report is kept alongside for audit.
 """
 
 import datetime as dt
@@ -18,9 +11,7 @@ import json
 from octopaul.config import PROCESSED
 from octopaul.intel.groq_client import EXTRACT_MODEL, SCOUT_MODEL, chat, text_of
 
-# Common abbreviations/inputs -> canonical national-team names. A vague query
-# like "usa" makes the compound model's web search pull in a huge context that
-# Groq rejects with 413; a specific national-team name keeps the search tight.
+# Aliases -> canonical national-team names (keeps the web search tight).
 _TEAM_ALIASES = {
     "usa": "United States", "us": "United States", "usmnt": "United States",
     "uk": "England", "korea": "South Korea", "holland": "Netherlands",
@@ -70,11 +61,10 @@ def scout(team: str) -> dict:
             [{"role": "user", "content": SCOUT_PROMPT.format(team=team)}],
             model=SCOUT_MODEL,
             temperature=0.1,
-            max_tokens=4096,  # compound burns tokens on search results + reasoning
+            max_tokens=4096,  # headroom for search results + reasoning
         )
     except Exception as e:
-        # Compound web search can fail transiently (413/5xx) even after retries.
-        # Degrade honestly rather than crash the caller / show a raw 500.
+        # Degrade honestly on transient search failure.
         report = None
         tools = None
         unavailable = f"(scouting temporarily unavailable: {e})"
@@ -92,8 +82,7 @@ def scout(team: str) -> dict:
         "executed_tools": tools,
         "unavailable": unavailable is not None,
     }
-    # Always persist (success or degraded), so saved_to is always defined and
-    # the operations record is complete either way.
+    # Always persist (success or degraded).
     intel_dir = PROCESSED / "intel"
     intel_dir.mkdir(parents=True, exist_ok=True)
     path = intel_dir / f"{dt.date.today()}_{team.replace(' ', '_')}.json"

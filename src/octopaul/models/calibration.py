@@ -1,43 +1,30 @@
 """Post-hoc calibration layers over Dixon-Coles 1X2 probabilities.
 
-The live ledger flagged a specific failure mode: octopaul (Dixon-Coles) is
-OVERCONFIDENT on favourites and UNDERWEIGHTS draws — it priced Switzerland at
-89.3% vs a market 80.1% and the draw at 8.0% vs 14.1%, then lost the row when
-the match drew. A calibration layer maps a raw DC triple (pH, pD, pA) to a
-recalibrated triple, with every parameter FIT ON PRE-CUTOFF internationals and
-then frozen for the held-out tournament. This module is the model side; the
-leak-free fitting/scoring lives in scripts/ablate_calibration.py.
+Motivated by a ledger failure mode: Dixon-Coles is overconfident on favourites
+and underweights draws. Each map takes a raw DC triple (pH, pD, pA) to a
+recalibrated triple, every parameter fit on pre-cutoff internationals then
+frozen for the held-out tournament. Leak-free fitting/scoring lives in
+scripts/ablate_calibration.py.
 
-Three maps, each reducing to the identity (= raw Dixon-Coles) at its null
-parameter so a backtest can always fall back to DC:
+Three maps, each reducing to the identity (raw DC) at its null parameter:
 
-1. TemperatureScaling — p_i' ∝ p_i^(1/T). T > 1 softens (less confident, higher
-   entropy), T < 1 sharpens. Null: T = 1. A single global knob; directly tests
-   the overconfidence hypothesis (genuine overconfidence ⇒ fitted T > 1).
+1. TemperatureScaling — p_i' ∝ p_i^(1/T). T > 1 softens, T < 1 sharpens.
+   Null T = 1. Directly tests the overconfidence hypothesis.
 
-2. ShrinkageCalibration — p' = (1 - a)·p + a·r toward a fixed base-rate vector
-   r (the pre-cutoff empirical H/D/A frequencies). Null: a = 0. Pulls every
-   prediction a constant fraction toward the unconditional rate; if draws are
-   systematically underweighted and r has more draw mass than the model, this
-   lifts draw probability everywhere.
+2. ShrinkageCalibration — p' = (1 - a)·p + a·r toward a fixed base-rate r (the
+   pre-cutoff empirical H/D/A frequencies). Null a = 0.
 
-3. PlattCalibration — the general 3-class multinomial-logit (matrix Platt) map
-   z = W·ln(p) + b, (pH', pD', pA') = softmax(z), with a 3×3 W and a 3-vector
-   b. Null: W = I, b = 0, which makes softmax invert the log exactly and
-   reproduce p. This is the most expressive map and the only one that can lift
-   draw mass *conditionally* (e.g. only in the mid-probability regime) via the
-   draw row of W and the draw bias — the "draw-targeted" recalibration.
+3. PlattCalibration — matrix Platt z = W·ln(p) + b, p' = softmax(z), 3×3 W and
+   3-vector b. Null W = I, b = 0. The most expressive map; the only one that
+   can lift draw mass conditionally (draw-targeted recalibration).
 
-Fitting (the `fit_*` functions) minimizes mean log-loss on a validation set of
-(DC probs, realized outcome) pairs by L-BFGS-B. The CALLER is responsible for
-making those DC probs out-of-sample for the validation matches (yearly time
-folds, mirroring value_stack); fitting on in-sample DC probs would let the map
-memorize and is a leak. Each fit is degenerate-safe: too few rows, a single
-realized outcome class, or a non-finite optimum returns the identity map with
-`fallback=True`, i.e. exactly Dixon-Coles, rather than raising.
+The `fit_*` functions minimize mean log-loss by L-BFGS-B. The CALLER must keep
+the DC probs out-of-sample for the validation matches (yearly time folds);
+in-sample DC probs would leak. Each fit is degenerate-safe: too few rows, a
+single outcome class, or a non-finite optimum returns the identity map with
+`fallback=True` rather than raising.
 
-Scoring conventions match octopaul.eval.metrics: outcomes are indexed
-0 = home, 1 = draw, 2 = away.
+Outcomes are indexed 0 = home, 1 = draw, 2 = away (mirrors eval.metrics).
 """
 
 from __future__ import annotations
@@ -48,7 +35,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.optimize import minimize
 
-MIN_TRAIN = 50  # mirror value_stack: fewer rows than this ⇒ identity fallback
+MIN_TRAIN = 50  # fewer rows -> identity fallback
 _P_FLOOR = 1e-12
 
 
@@ -118,9 +105,8 @@ def fit_temperature(
 ) -> TemperatureScaling:
     """Fit the softening temperature by minimizing mean log-loss.
 
-    Optimizes in log-T so the search is symmetric about the T = 1 null and the
-    box `bounds` on T maps to a box on log-T. Returns the identity (T = 1) on
-    degenerate input or a failed optimization.
+    Optimizes in log-T (symmetric about the T = 1 null). Returns the identity
+    on degenerate input or a failed optimization.
     """
     p = _as_prob_matrix(dc_probs)
     y = np.asarray(outcome_idx, dtype=np.intp)
@@ -130,7 +116,7 @@ def fit_temperature(
     lnp = np.log(p)
 
     def obj(theta: np.ndarray) -> float:
-        inv_t = np.exp(-theta[0])  # 1 / T, theta = log T
+        inv_t = np.exp(-theta[0])  # 1/T, theta = log T
         z = inv_t * lnp
         z -= z.max(axis=1, keepdims=True)
         e = np.exp(z)
@@ -200,11 +186,10 @@ def fit_shrinkage(
     """Fit the shrinkage weight a ∈ [0, 1] toward `base_rate` by minimizing
     mean log-loss.
 
-    `base_rate` r is supplied by the caller (the pre-cutoff empirical H/D/A
-    frequencies — leak-free) and held fixed; only a is optimized. If omitted, r
-    defaults to the empirical frequencies of `outcome_idx` itself, which is only
-    leak-free when those outcomes are themselves all pre-cutoff. Returns the
-    identity (a = 0) on degenerate input or a failed optimization.
+    `base_rate` r is caller-supplied (leak-free pre-cutoff H/D/A frequencies)
+    and held fixed; only a is optimized. If omitted, r defaults to the empirical
+    frequencies of `outcome_idx`, which is leak-free only when those outcomes are
+    all pre-cutoff. Returns the identity on degenerate input or a failed fit.
     """
     p = _as_prob_matrix(dc_probs)
     y = np.asarray(outcome_idx, dtype=np.intp)
@@ -246,10 +231,8 @@ def fit_shrinkage(
 class PlattCalibration:
     """3-class matrix Platt: z = W·ln(p) + b, p' = softmax(z).
 
-    W = I, b = 0 is the identity (softmax inverts the log, reproducing p). The
-    draw row of W and the draw entry of b let the map lift draw mass — possibly
-    conditionally on the input probabilities — which is the draw-targeted
-    recalibration the ledger motivates.
+    W = I, b = 0 is the identity. The draw row of W and draw bias lift draw mass,
+    possibly conditionally — the draw-targeted recalibration.
     """
 
     weight: np.ndarray = field(default_factory=lambda: np.eye(3))
@@ -288,13 +271,11 @@ class PlattCalibration:
 
 def fit_platt(dc_probs, outcome_idx) -> PlattCalibration:
     """Fit the matrix-Platt map (W, b) by minimizing mean log-loss, L-BFGS-B
-    initialized at the identity (W = I, b = 0).
+    from the identity (W = I, b = 0).
 
-    Softmax is invariant to adding a constant to every logit, so the parameters
-    are identified only up to a gauge; this is harmless for the fitted
-    *probabilities* (the only thing used) and L-BFGS-B settles on one
-    representative. Returns the identity on degenerate input or a failed
-    optimization.
+    Softmax is invariant to a per-logit constant, so the parameters are gauge-
+    identified only up to it; harmless for the fitted probabilities (the only
+    thing used). Returns the identity on degenerate input or a failed fit.
     """
     p = _as_prob_matrix(dc_probs)
     y = np.asarray(outcome_idx, dtype=np.intp)
@@ -316,8 +297,8 @@ def fit_platt(dc_probs, outcome_idx) -> PlattCalibration:
         q = e / e.sum(axis=1, keepdims=True)
         nll = float(-np.log(np.clip(q[rows, y], _P_FLOOR, 1.0)).mean())
         r = q.copy()
-        r[rows, y] -= 1.0  # d(per-row NLL)/dz, summed below then averaged
-        g_W = (r.T @ lnp) / n  # (3 logits) x (3 ln-prob inputs)
+        r[rows, y] -= 1.0  # dNLL/dz
+        g_W = (r.T @ lnp) / n
         g_b = r.mean(axis=0)
         return nll, np.concatenate([g_W.ravel(), g_b])
 

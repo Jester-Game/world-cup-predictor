@@ -1,18 +1,12 @@
 """Market sanity comparison: model tournament probabilities vs de-vigged outright odds.
 
-De-vig method: per team, take the MEDIAN implied probability (1/decimal price)
-across the bookmakers quoting that team, then proportionally normalize the
-medians so they sum to 1 over all quoted teams. This is basic normalization —
-it ignores favourite-longshot bias, and the median across books is taken on
-raw (vigged) implied probabilities before the single normalization pass.
-Market team names are bridged to the martj42 model namespace with
-octopaul.tournament.names.to_martj42.
+De-vig: per team take the median implied probability (1/decimal price) across
+books, then proportionally normalize the medians to sum to 1. Market names are
+bridged to martj42 via octopaul.tournament.names.to_martj42.
 
-Flag severity convention: structural problems (probabilities not summing to 1,
-negative values, market teams absent from the model output, host nations whose
-fixtures carry no home effect) are CRITICAL. Model-vs-market disagreement
-(ratio above 3 or below 1/3) is MINOR — the model may legitimately disagree
-with the market; it is only documented.
+Severity: structural problems (probabilities not summing to 1, negatives,
+market teams absent from the model, hosts with no home effect) are CRITICAL;
+model-vs-market disagreement (ratio > 3 or < 1/3) is MINOR, only documented.
 """
 
 import datetime as dt
@@ -42,10 +36,8 @@ def latest_predictions_dir() -> Path:
 
 
 def market_outright_probs(snapshot: Path) -> pl.DataFrame:
-    """De-vigged champion probabilities from one outright snapshot.
-
-    Returns team (martj42 names), market_p (sums to 1), n_books.
-    """
+    """De-vigged champion probabilities from one outright snapshot: team
+    (martj42 names), market_p (sums to 1), n_books."""
     events = json.loads(snapshot.read_text())
     if len(events) != 1:
         raise ValueError(f"{snapshot.name}: expected 1 outright event, got {len(events)}")
@@ -82,8 +74,8 @@ def comparison_table(
 ) -> pl.DataFrame:
     """Model vs market champion probabilities for the market's top_n teams.
 
-    ratio = model / market; teams missing from the model join as null and
-    surface in structural_flags rather than being silently dropped.
+    ratio = model / market; teams missing from the model join as null (surfaced
+    by structural_flags).
     """
     return (
         market.sort("market_p", descending=True)
@@ -106,9 +98,8 @@ def structural_flags(
 ) -> list[str]:
     """CRITICAL-severity structural problems; empty list means clean.
 
-    host_fixtures: the martj42 2026 group fixture rows involving HOSTS, with a
-    `neutral` column. A host whose every fixture is neutral=True (or a zero
-    Dixon-Coles home advantage) means zero home effect for the hosts.
+    host_fixtures: martj42 2026 group fixtures involving HOSTS with a `neutral`
+    column. An all-neutral host (or zero home_adv) means zero host home effect.
     """
     flags = []
     champ_sum = model["p_champion"].sum()

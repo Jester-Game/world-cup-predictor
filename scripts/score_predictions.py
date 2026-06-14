@@ -1,26 +1,13 @@
 """Brier ledger: score every stored forecast against final results, model vs market.
 
-For each predictions/<ts>/match_probs_upcoming.csv, every fixture that now has
-a final result in octopaul.ingest.live.current_played() gets one ledger row in
-predictions/scores_ledger.csv with the model's (dc_p_home, dc_p_draw,
-dc_p_away) scored by Brier / log loss / RPS, plus the market's de-vigged
-probabilities for the same fixture scored identically (market_* columns), so
-model-vs-market is one file.
+For each predictions/<ts>/match_probs_upcoming.csv, every fixture now final in
+current_played() gets one row in predictions/scores_ledger.csv scoring the model
+and the market's de-vigged probabilities by Brier/log_loss/RPS.
 
-Conventions, stated honestly:
-- Idempotent: a (prediction_ts, date, home, away) key is never appended twice;
-  re-runs only add fixtures that finished since the last run.
-- Finals are matched on the unordered team pair within +/-1 day of the
-  prediction's (martj42, venue-local) date, because ESPN-sourced finals carry
-  UTC dates. Scores are re-aligned when the final's home/away orientation is
-  flipped relative to the prediction row.
-- Market probabilities come from the NEWEST saved h2h snapshot under
-  data/processed/odds/ (no API requests are spent here): per bookmaker,
-  (home, draw, away) prices are de-vigged proportionally, then the per-outcome
-  median across bookmakers is renormalized to sum to 1. The snapshot may
-  postdate the prediction, which flatters the market slightly; with one
-  snapshot per day this is the honest best available.
-- Market columns are null when no snapshot covers the fixture.
+Idempotent on (prediction_ts, date, home, away). Finals matched on the unordered
+team pair within +/-1 day (UTC rollover) and re-aligned when orientation flips.
+Market probs come from the newest saved h2h snapshot (no API spend); null when no
+snapshot covers the fixture.
 """
 
 import datetime as dt
@@ -72,10 +59,7 @@ def final_for(
 def market_probs(
     h2h_games: list[dict], date: dt.date, home: str, away: str
 ) -> tuple[float, float, float] | None:
-    """Median de-vigged (p_home, p_draw, p_away) across bookmakers, or None.
-
-    Matched on the unordered (martj42-mapped) team pair with commence_time
-    within +/-1 day of the fixture's local date (UTC rollover)."""
+    """Median de-vigged (p_home, p_draw, p_away) across bookmakers, or None."""
     game = next(
         (
             g
@@ -87,9 +71,9 @@ def market_probs(
     )
     if game is None:
         return None
-    mkt_home = game["home_team"]  # prices are keyed by the API's own names
+    mkt_home = game["home_team"]  # keyed by the API's own names
     mkt_away = game["away_team"]
-    if to_martj42(mkt_home) == away:  # API orientation flipped vs prediction
+    if to_martj42(mkt_home) == away:  # API orientation flipped
         mkt_home, mkt_away = mkt_away, mkt_home
     per_book: list[np.ndarray] = []
     for bk in game.get("bookmakers", []):
@@ -104,7 +88,7 @@ def market_probs(
     if not per_book:
         return None
     med = np.median(np.vstack(per_book), axis=0)
-    med = med / med.sum()  # medians need not sum to 1
+    med = med / med.sum()  # renormalize
     return float(med[0]), float(med[1]), float(med[2])
 
 
@@ -118,7 +102,7 @@ def _kickoff_lookup() -> dict[frozenset, str]:
         try:
             pair = frozenset({to_martj42(m["team1"]), to_martj42(m["team2"])})
         except Exception:
-            continue  # knockout placeholders ('1E', 'W74') have no team names yet
+            continue  # knockout placeholders have no team names yet
         if m["kickoff_utc"]:
             out[pair] = m["kickoff_utc"]
     return out
@@ -130,10 +114,8 @@ def score_prediction_dir(
 ) -> list[dict]:
     """Ledger rows for every fixture in pred_dir that now has a final.
 
-    Integrity guard: a forecast directory timestamped AT or AFTER a match's
-    kickoff is never scored on that match — predictions made mid-match or
-    post-hoc must not enter the ledger. Both timestamps are zero-padded UTC
-    ISO strings ('2026-06-11T19:00Z'), so string comparison is correct.
+    Integrity guard: a forecast timestamped at or after a match's kickoff is never
+    scored on that match (UTC ISO timestamps compare lexically).
     """
     if kickoffs is None:
         kickoffs = _kickoff_lookup()
@@ -181,8 +163,7 @@ def load_ledger(path: Path) -> pl.DataFrame:
 
 
 def append_rows(ledger: pl.DataFrame, rows: list[dict]) -> tuple[pl.DataFrame, int]:
-    """Ledger with rows whose (prediction_ts, date, home, away) key is new
-    appended; never duplicates a key. Returns (ledger, n_appended)."""
+    """Append rows with a new (prediction_ts, date, home, away) key; returns (ledger, n_appended)."""
     existing = {tuple(r[k] for k in KEY) for r in ledger.iter_rows(named=True)}
     fresh = [r for r in rows if tuple(r[k] for k in KEY) not in existing]
     if not fresh:
@@ -193,7 +174,7 @@ def append_rows(ledger: pl.DataFrame, rows: list[dict]) -> tuple[pl.DataFrame, i
 def main() -> int:
     try:
         played = current_played()
-    except Exception as exc:  # offline / ESPN hiccup: degrade to martj42 only
+    except Exception as exc:  # offline: degrade to martj42 only
         print(f"WARNING: live merge failed ({exc}); scoring from martj42 alone")
         played = results_mod.played()
 

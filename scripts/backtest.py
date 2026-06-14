@@ -1,40 +1,19 @@
 """Out-of-sample backtest + ablation: which model layers earn their keep?
 
-For each held-out World Cup (2022, 2018) every model is fit ONLY on matches
-dated on/before the day before that tournament's first match, then scored on
-all 64 tournament matches with brier / log loss / RPS (octopaul.eval.metrics)
-via the shared harness in octopaul.eval.ablation.
+Each held-out World Cup (2022, 2018) is fit only on matches dated on/before the
+day before its first match, then scored on all 64 matches with brier/log_loss/rps
+via octopaul.eval.ablation. Models: B0 Elo + softmax head; B1 time-decayed
+Dixon-Coles over xi in {0.0009, 0.0018, 0.0036}; uniform (added by the harness).
 
-Models:
-- B0  Elo ratings (full history) + softmax outcome head (trained since 2000).
-- B1  Time-decayed Dixon-Coles at xi in {0.0009, 0.0018, 0.0036} per day.
-- uniform (1/3, 1/3, 1/3), added automatically by the harness.
+OUTCOME DEFINITION: martj42 results.csv records the score after extra time but
+before penalties, so a knockout decided on penalties is a DRAW for scoring;
+shootouts.csv only says who advanced. Every WC shootout row is cross-checked
+against results.csv and aborts on an unequal score. The cutoff is derived from
+the data (first match minus a day) and verified against known start dates
+(2022-11-20, 2018-06-14); training is re-checked with assert_no_leakage. Host
+rows (Qatar/Russia) are non-neutral; orientation is taken verbatim from martj42.
 
-============================ OUTCOME DEFINITION ============================
-martj42 results.csv records the score AFTER extra time but BEFORE penalty
-shootouts. A knockout match decided on penalties therefore appears with a
-level score, and its 120-minute outcome is a DRAW for scoring purposes —
-that is the event the 1X2 models are predicting. shootouts.csv only says
-who advanced. This script cross-checks every World Cup shootout row against
-results.csv and aborts if any has an unequal score, so a silent upstream
-data change cannot corrupt the outcome labels.
-============================================================================
-
-No-leakage discipline: the training frame passed to every fit is filtered to
-date <= cutoff and then re-checked with assert_no_leakage, which raises if
-any training row postdates the cutoff. The cutoff itself is DERIVED from the
-data (first tournament match minus one day) and verified against the known
-start dates (2022-11-20, 2018-06-14) so a data revision cannot silently move
-the split.
-
-Host rows (Qatar / Russia) are non-neutral in martj42 and are scored as
-such; the remaining matches are neutral. Orientation (home/away) is taken
-verbatim from the martj42 rows.
-
-Outputs: data/processed/backtests/<tournament>.csv (per-match, per-model)
-plus printed summaries — all matches and group-stage-only tables, the paired
-mean difference (best-xi Dixon-Coles minus B0) with its standard error, and
-a favourite-probability calibration readout.
+Outputs: data/processed/backtests/<tournament>.csv plus printed summaries.
 """
 
 import argparse
@@ -51,11 +30,11 @@ from octopaul.models import dixon_coles
 from octopaul.models.elo_outcome import fit_elo_outcome
 
 XI_GRID = (0.0009, 0.0018, 0.0036)
-N_GROUP_MATCHES = 48  # 32-team format: first 48 matches by date are groups
+N_GROUP_MATCHES = 48  # 32-team format: first 48 by date are groups
 CALIBRATION_BINS = ((1 / 3, 0.45), (0.45, 0.60), (0.60, 0.80), (0.80, 1.0))
 OUT_DIR = PROCESSED / "backtests"
 
-# Known first-match dates, used to VERIFY the data-derived cutoff.
+# Known first-match dates, used to verify the data-derived cutoff.
 TOURNAMENTS = {
     "wc2022": (2022, dt.date(2022, 11, 20)),
     "wc2018": (2018, dt.date(2018, 6, 14)),
@@ -63,8 +42,7 @@ TOURNAMENTS = {
 
 
 def build_outcomes(wc: pl.DataFrame, shootouts: pl.DataFrame) -> pl.DataFrame:
-    """Attach outcome_idx (0 home / 1 draw / 2 away on the 120' score) and
-    stage; cross-check shootout rows really are level in results.csv."""
+    """Attach outcome_idx (0 home / 1 draw / 2 away on the 120' score) and stage; cross-check shootouts are level."""
     so = wc.join(
         shootouts, on=["date", "home_team", "away_team"], how="inner"
     ).filter(pl.col("home_score") != pl.col("away_score"))
@@ -86,7 +64,7 @@ def build_outcomes(wc: pl.DataFrame, shootouts: pl.DataFrame) -> pl.DataFrame:
         .otherwise(pl.lit("knockout"))
         .alias("stage"),
     )
-    # Group and knockout never share a date; guards the first-48 split.
+    # Guard the first-48 split: group/knockout never share a date.
     if wc["date"][N_GROUP_MATCHES - 1] >= wc["date"][N_GROUP_MATCHES]:
         raise AssertionError("group/knockout date boundary is not clean")
     return wc
@@ -110,8 +88,7 @@ def paired_diff(
 
 
 def calibration_table(per_match: pl.DataFrame, model: str) -> pl.DataFrame:
-    """Bucket the predicted favourite probability and compare it to how
-    often the favourite actually won the bucket."""
+    """Bucket the predicted favourite probability against how often the favourite won."""
     rows = per_match.filter(pl.col("model") == model)
     fav_p = rows.select(pl.max_horizontal("p_home", "p_draw", "p_away")).to_series().to_numpy()
     fav_idx = rows.select("p_home", "p_draw", "p_away").to_numpy().argmax(axis=1)
@@ -147,7 +124,7 @@ def run_tournament(name: str, results: pl.DataFrame, shootouts: pl.DataFrame) ->
         )
     cutoff = first - dt.timedelta(days=1)
 
-    # ---- strict no-leakage: filter, then re-assert ----
+    # No-leakage: filter, then re-assert.
     train = playable.filter(pl.col("date") <= cutoff)
     assert_no_leakage(train, cutoff)
 
@@ -155,7 +132,7 @@ def run_tournament(name: str, results: pl.DataFrame, shootouts: pl.DataFrame) ->
 
     print(f"\n{'=' * 72}\n{name}: cutoff {cutoff}, train n={train.height}, test n={wc.height}")
 
-    # ---- B0: Elo + softmax outcome head ----
+    # B0: Elo + softmax outcome head.
     b0 = fit_elo_outcome(train, through=cutoff)
     teams = set(wc["home_team"]) | set(wc["away_team"])
     missing = sorted(t for t in teams if t not in b0.ratings)
@@ -167,7 +144,7 @@ def run_tournament(name: str, results: pl.DataFrame, shootouts: pl.DataFrame) ->
 
     model_probs = {"B0_elo_outcome": b0_probs}
 
-    # ---- B1: Dixon-Coles xi grid ----
+    # B1: Dixon-Coles xi grid.
     for xi in XI_GRID:
         dc = dixon_coles.fit(results=train, through=cutoff, xi=xi)
         model_probs[f"B1_dc_xi{xi:.4f}"] = dc.outcome_probs

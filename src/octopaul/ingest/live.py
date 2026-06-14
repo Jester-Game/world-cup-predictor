@@ -1,30 +1,14 @@
 """Live results: martj42 refresh, ESPN same-day finals, and a merged view.
 
-Three pieces, all stdlib networking (urllib), all returning polars frames:
-
-- refresh_martj42(): re-download results.csv / goalscorers.csv / shootouts.csv
-  from the martj42 GitHub master into the data room, but only after the fresh
-  downloads validate (parse as CSV, row count >= existing, identical column
-  set). The previous file is kept as <name>.bak. All downloads are validated
-  BEFORE any file is overwritten, so a bad download never clobbers anything.
-- espn_today(): FINISHED matches from ESPN's World Cup scoreboard, with team
-  names translated into the martj42 namespace via tournament.names.to_martj42.
-- current_played(): results.played() plus any ESPN finals martj42 has not
-  ingested yet, in the full martj42 schema, so downstream models can train on
-  results within minutes of the final whistle.
-
-Approximations / conventions, stated honestly:
-- Precedence: martj42 wins on conflict. If martj42 already has a played row
-  for the same team pair within +/-1 day, the ESPN final is dropped entirely,
-  even if the scores disagree.
-- Date matching tolerates +/-1 day because martj42 records venue-local dates
-  while ESPN event timestamps are UTC; late kickoffs in the Americas roll to
-  the next UTC day. Team pair (unordered) is the primary key.
-- An ESPN final that matches a null-score martj42 fixture row inherits that
-  row's date, neutral flag, city and country (scores aligned to the fixture's
-  home/away orientation). An ESPN final with no fixture row at all is
-  appended with null city/country and neutral=True unless the ESPN home team
-  is a host nation -- a guess, flagged by a printed warning.
+All stdlib networking (urllib), all returning polars frames. Merge conventions:
+- martj42 wins on conflict. An ESPN final whose unordered team pair already has
+  a played martj42 row within +/-1 day is dropped, even on score disagreement.
+- Date matching tolerates +/-1 day: martj42 dates are venue-local, ESPN
+  timestamps UTC, so late Americas kickoffs roll to the next UTC day.
+- An ESPN final matching a null-score fixture row inherits that row's date,
+  neutral, city, country (scores aligned to its home/away orientation). One
+  with no fixture row is appended neutral=True unless the home side is a host,
+  flagged by a printed warning.
 """
 
 import csv
@@ -63,8 +47,7 @@ def _download(url: str) -> bytes:
 
 
 def _csv_shape(text: str, name: str) -> tuple[list[str], int]:
-    """(header, data row count). Raises ValueError if the text is not a
-    rectangular CSV (every row must have exactly the header's field count)."""
+    """(header, data row count); raises unless every row matches the header width."""
     reader = csv.reader(io.StringIO(text))
     try:
         header = next(reader)
@@ -85,8 +68,7 @@ def _csv_shape(text: str, name: str) -> tuple[list[str], int]:
 
 
 def _validate_replacement(new_text: str, old_text: str | None, name: str) -> int:
-    """Row count of the validated replacement. Raises ValueError when the new
-    text does not parse, shrinks, or changes the column set vs the old text."""
+    """Row count of the replacement; raises if it fails to parse, shrinks, or changes columns."""
     new_header, new_rows = _csv_shape(new_text, name)
     if old_text is not None:
         old_header, old_rows = _csv_shape(old_text, f"{name} (existing)")
@@ -106,10 +88,8 @@ def _validate_replacement(new_text: str, old_text: str | None, name: str) -> int
 def refresh_martj42() -> dict[str, int]:
     """Refresh the martj42 files in the data room; returns {file: data rows}.
 
-    Every download is validated against the on-disk copy before ANY file is
-    replaced; on the first validation failure nothing is overwritten and a
-    ValueError explains exactly what was wrong. Each replaced file leaves the
-    previous version at <name>.bak.
+    All downloads are validated before any file is replaced, so a bad download
+    never clobbers anything. Each replaced file leaves the prior copy at <name>.bak.
     """
     staged: list[tuple[str, bytes, int]] = []
     for name in MARTJ42_FILES:
@@ -130,11 +110,10 @@ def refresh_martj42() -> dict[str, int]:
 
 
 def _parse_scoreboard(payload: dict, known_teams: set[str] | None) -> pl.DataFrame:
-    """FINISHED matches from an ESPN scoreboard payload, martj42 names.
+    """FINISHED matches from an ESPN scoreboard payload, in martj42 names.
 
-    A name whose to_martj42 translation is not in `known_teams` is kept with
-    a printed warning rather than dropped (pass known_teams=None to skip the
-    check). Events that are scheduled, live, or missing fields are skipped.
+    A name not in `known_teams` is kept with a warning (None skips the check).
+    Scheduled, live, or malformed events are skipped.
     """
     rows = []
     for ev in payload.get("events", []):
@@ -176,11 +155,9 @@ def _parse_scoreboard(payload: dict, known_teams: set[str] | None) -> pl.DataFra
 def espn_today(dates: str | None = None) -> pl.DataFrame:
     """FINISHED World Cup matches from ESPN's scoreboard (league fifa.world).
 
-    `dates` is an optional YYYYMMDD filter; default is ESPN's current
-    scoreboard window. Returns date / home_team / away_team / home_score /
-    away_score with names in the martj42 namespace. The date is the UTC date
-    of the ESPN event timestamp, which can sit one day after the martj42
-    (venue-local) date for late kickoffs in the Americas.
+    `dates` is an optional YYYYMMDD filter (default: ESPN's current window).
+    Dates are the event's UTC date, which can lead the martj42 venue-local date
+    by one day for late Americas kickoffs.
     """
     url = ESPN_SCOREBOARD + (f"?dates={dates}" if dates else "")
     payload = json.loads(_download(url))
@@ -206,10 +183,9 @@ def _pair_within(
 def espn_recent(days: int = 3) -> pl.DataFrame:
     """Finals from the last `days` ESPN scoreboard days, deduplicated.
 
-    The plain scoreboard only shows the CURRENT day, so finals from days
-    martj42 hasn't ingested yet would silently vanish from the merge once
-    the board rolls over (this happened with matchday 1). Explicit ?dates=
-    queries close that crack; per-day failures warn and continue.
+    The plain scoreboard only shows the current day, so explicit ?dates= queries
+    keep finals from rolling off the board before martj42 ingests them. Per-day
+    failures warn and continue.
     """
     frames = []
     today = dt.datetime.now(dt.timezone.utc).date()
@@ -232,16 +208,8 @@ def current_played(
 ) -> pl.DataFrame:
     """results.played() plus ESPN finals martj42 lacks, in the martj42 schema.
 
-    Precedence: martj42 wins. An ESPN final whose team pair already has a
-    PLAYED martj42 row within +/-1 day is dropped (even on score conflict).
-    An ESPN final matching a null-score martj42 fixture row fills that row's
-    scores (keeping the fixture's date, neutral, city, country, and home/away
-    orientation). An ESPN final with no martj42 counterpart is appended with
-    null city/country and a guessed neutral flag (False only when the ESPN
-    home side is a 2026 host nation), with a printed warning.
-
-    Pass synthetic `results` / `espn_finals` frames for offline testing;
-    espn_finals=None fetches espn_today() live.
+    See the module docstring for the merge precedence. Pass synthetic `results`
+    / `espn_finals` for offline testing; espn_finals=None fetches live.
     """
     res = results if results is not None else results_mod.load_results()
     base = results_mod.played(res)
@@ -254,7 +222,7 @@ def current_played(
     for e in espn.iter_rows(named=True):
         t1, t2 = e["home_team"], e["away_team"]
         if _pair_within(base, e["date"], t1, t2).height:
-            continue  # martj42 already has it: martj42 wins
+            continue  # martj42 wins
         fx = _pair_within(fixtures, e["date"], t1, t2)
         if fx.height:
             row = fx.row(0, named=True)
@@ -294,12 +262,10 @@ def current_results(
     espn_finals: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Full martj42-shaped frame with ESPN finals merged in: every played row
-    (including ESPN-completed fixtures) plus the still-unplayed fixture rows.
+    plus the still-unplayed fixture rows.
 
-    Drop-in replacement for results.load_results() in model pipelines that
-    must see same-day finals before martj42 updates upstream. If the live
-    ESPN fetch fails, degrades to plain load_results() with a printed
-    warning — a network blip never blocks a prediction run.
+    Drop-in replacement for results.load_results() that sees same-day finals.
+    A failed live fetch degrades to plain load_results() with a warning.
     """
     res = results if results is not None else results_mod.load_results()
     if espn_finals is None:

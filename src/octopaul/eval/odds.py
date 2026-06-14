@@ -1,10 +1,9 @@
 """The Odds API v4 client (stdlib-only) for World Cup market snapshots.
 
-BUDGET WARNING: the free tier allows 500 requests/month total. Every call to
-fetch_h2h() or fetch_outrights() spends exactly one request and persists the
-raw response under data/processed/odds/ so it never has to be refetched.
-Never call these in a loop. The API key comes from the THE_ODDS_API_KEY env
-var, falling back to the repo .env file; it is never logged or printed.
+BUDGET WARNING: free tier is 500 requests/month. Each fetch_h2h() /
+fetch_outrights() call spends one request and persists the raw response under
+data/processed/odds/; never call them in a loop. The key comes from
+THE_ODDS_API_KEY (env, then repo .env) and is never logged.
 """
 
 import json

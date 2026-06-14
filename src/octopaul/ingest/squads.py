@@ -1,8 +1,4 @@
-"""Final 26-man squads for all 48 teams (openfootball squads.json).
-
-The official FIFA PDF in the data room is the authoritative cross-check;
-parse_fifa_pdf cross-validation is a follow-up task tracked in docs/design.md.
-"""
+"""Final 26-man squads for all 48 teams (openfootball squads.json)."""
 
 import json
 

@@ -1,8 +1,4 @@
-"""Minimal Groq API client (OpenAI-compatible), stdlib only.
-
-Key from GROQ_API_KEY env var, falling back to the repo .env (untracked).
-Used by intel.officer. Never log or print the key.
-"""
+"""Minimal Groq API client (OpenAI-compatible), stdlib only. Never log the key."""
 
 import json
 import os
@@ -14,17 +10,13 @@ from octopaul.config import PROJECT_ROOT
 
 API = "https://api.groq.com/openai/v1/chat/completions"
 
-EXTRACT_MODEL = "llama-3.1-8b-instant"   # fast structurer
-SCOUT_MODEL = "groq/compound-mini"       # server-side web search, single tool call
-CRITIC_MODEL = "llama-3.3-70b-versatile" # post-run face-validity reviews
+EXTRACT_MODEL = "llama-3.1-8b-instant"   # structurer
+SCOUT_MODEL = "groq/compound-mini"       # server-side web search
+CRITIC_MODEL = "llama-3.3-70b-versatile" # face-validity reviews
 
 
 def _key() -> str:
-    # The project .env is authoritative, checked BEFORE the ambient environment.
-    # A stale GROQ_API_KEY exported in the user's shell once overrode the valid
-    # .env key and 401'd the server while the CLI (clean env) worked — confusing
-    # and exactly the kind of silent breakage no-bullshit forbids. The committed
-    # .env is the single source of truth for this project's keys.
+    # .env is authoritative, checked before the ambient environment.
     env = PROJECT_ROOT / ".env"
     if env.exists():
         for line in env.read_text().splitlines():
@@ -38,9 +30,7 @@ def _key() -> str:
     return k
 
 
-# Transient Groq statuses worth retrying. 413 shows up on the compound models
-# when their server-side web search pulls in too much context on a given run —
-# it is non-deterministic, so a retry often succeeds with a lighter search.
+# Transient statuses worth retrying.
 _RETRYABLE = {413, 429, 500, 502, 503, 529}
 
 
@@ -69,7 +59,7 @@ def chat(
             headers={
                 "Authorization": f"Bearer {_key()}",
                 "Content-Type": "application/json",
-                "User-Agent": "octopaul/0.1",  # Groq edge 403s the default UA
+                "User-Agent": "octopaul/0.1",  # default UA gets 403'd
             },
         )
         try:
@@ -81,7 +71,7 @@ def chat(
                 time.sleep(1.5 * (attempt + 1))
                 continue
             raise
-    raise last  # unreachable, but keeps the type checker honest
+    raise last  # unreachable; satisfies the type checker
 
 
 def text_of(resp: dict) -> str:

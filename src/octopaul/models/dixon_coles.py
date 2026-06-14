@@ -1,52 +1,38 @@
 """Time-decayed Dixon-Coles (1997) goal model for international football.
 
-Goals are modeled as conditionally independent Poissons with the classic
-low-score correction. With home team i, away team j and h = 1 iff the match
-is not on neutral ground:
+Conditionally independent Poissons with the low-score correction. Home team i,
+away team j, h = 1 iff not neutral:
 
     lambda_home = exp(mu + att_i - def_j + home_adv * h)
     lambda_away = exp(mu + att_j - def_i)
 
-The Dixon-Coles tau correction (exact 1997 definitions) reweights only the
-four scorelines (0,0), (1,0), (0,1), (1,1):
+The tau correction reweights only scorelines (0,0), (1,0), (0,1), (1,1):
 
     tau(0,0) = 1 - lambda_h * lambda_a * rho
     tau(0,1) = 1 + lambda_h * rho
     tau(1,0) = 1 + lambda_a * rho
     tau(1,1) = 1 - rho
 
-Modeling choices / approximations, stated honestly:
-- Time decay: each match is weighted w = exp(-xi * days_before_cutoff) with
-  xi = 0.0018 per day by default, i.e. a half-life of ln(2)/0.0018 ~ 385
-  days. Roughly: last year's form counts double versus form from two years
-  ago, and a match from 2015 still carries ~0.1% weight. This sits between
-  Dixon-Coles' own club-football decay and the slower decay appropriate for
-  sparse international schedules (~10 matches/team/year).
-- Training window: played matches with date >= 2015-01-01 (and <= `through`
-  if given). Teams with fewer than 15 appearances in the window are dropped,
-  along with every match involving them; the counts of excluded teams and
-  matches are exposed on the fitted model rather than silently discarded.
-  Appearance counts are taken once, before exclusion, so a kept team may end
-  up with slightly fewer than 15 usable matches after the join.
-- Identifiability: enforced by reparameterization — the last team's attack
-  (resp. defense) equals minus the sum of the others, so mean(att) =
-  mean(def) = 0 exactly.
-- The constant log(x!) + log(y!) is dropped from the log-likelihood, so nll
-  values are comparable across models on the same data but are not absolute.
-- tau is floored at 1e-10 inside the log (with zero gradient when floored)
-  to guard against transient invalid (lambda, rho) combinations during
-  optimization; the optimum is interior in practice.
-- Optimization: scipy L-BFGS-B with an analytic gradient over a fully
-  vectorized numpy likelihood; converges in seconds, not minutes. Final
-  weighted nll and iteration count are stored on the model (.nll, .n_iter).
-- Sign convention: because def enters lambda with a MINUS sign, higher def
-  means a better defense, so overall team strength is att + def (exposed as
-  DCModel.strength). Ranking by att - def would reward leaky defenses.
-- Known data quirk: martj42 includes non-FIFA sides (Island Games pools:
-  Hitra, Jersey, Shetland, ...) that pass the 15-match filter but play in a
-  nearly disconnected subgraph, so their absolute levels are weakly
-  identified relative to the FIFA mainland. They are kept (per spec) and are
-  harmless for World Cup teams, which all live in the main component.
+Modeling choices:
+- Time decay: w = exp(-xi * days_before_cutoff), default xi = 0.0018 (half-life
+  ~385 days), tuned for sparse international schedules.
+- Training window: played matches with date >= 2015-01-01 (and <= `through`).
+  Teams with fewer than 15 appearances are dropped along with their matches;
+  excluded counts are exposed on the model. Counts are taken before exclusion,
+  so a kept team may end with slightly fewer than 15 usable matches.
+- Identifiability: reparameterized so the last team's att (resp. def) is minus
+  the sum of the rest; mean(att) = mean(def) = 0 exactly.
+- The log(x!)+log(y!) constant is dropped, so nll is comparable across models
+  on the same data but not absolute.
+- tau is floored at 1e-10 inside the log (zero gradient when floored) against
+  transient invalid (lambda, rho); the optimum is interior in practice.
+- Optimization: scipy L-BFGS-B with analytic gradient over a vectorized numpy
+  likelihood. Final nll and iteration count are on the model (.nll, .n_iter).
+- Sign convention: def enters lambda with a MINUS sign, so higher def is a
+  better defense and strength is att + def (DCModel.strength).
+- Data quirk: martj42 non-FIFA sides (Island Games pools) pass the 15-match
+  filter but live in a near-disconnected subgraph; kept per spec, harmless for
+  World Cup teams.
 """
 
 from __future__ import annotations
@@ -94,8 +80,7 @@ class DCModel:
 
     @property
     def strength(self) -> np.ndarray:
-        """Overall team strength: att + def (see sign convention in module
-        docstring)."""
+        """Overall team strength: att + def."""
         return self.att + self.deff
 
     def _idx(self, team: str) -> int:
@@ -124,8 +109,7 @@ class DCModel:
         lam_delta: tuple[float, float] = (0.0, 0.0),
     ) -> np.ndarray:
         """DC scoreline matrix. lam_delta additively shifts the (home, away)
-        goal rates after fitting — used to inject the altitude adjustment for
-        high-elevation venues. Default (0, 0) leaves the model untouched."""
+        goal rates (the altitude adjustment); default (0, 0) is untouched."""
         lam_h, lam_a = self.rates(home, away, neutral)
         lam_h = max(0.02, lam_h + lam_delta[0])
         lam_a = max(0.02, lam_a + lam_delta[1])
@@ -186,8 +170,7 @@ def _prepare(
     through: str | dt.date | None = None,
     xi: float = DEFAULT_XI,
 ) -> dict:
-    """Build training arrays. Returns teams, index arrays, scores, weights,
-    and exclusion counts."""
+    """Build training arrays: teams, indices, scores, weights, exclusion counts."""
     if isinstance(through, str):
         through = dt.date.fromisoformat(through)
     df = results_mod.played(results).filter(pl.col("date") >= TRAIN_START)

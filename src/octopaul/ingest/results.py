@@ -1,8 +1,4 @@
-"""martj42 international results, 1872 -> present.
-
-results.csv carries future 2026 World Cup fixtures as rows with NA scores,
-so this one file provides both training data and the group-stage schedule.
-"""
+"""martj42 international results; results.csv NA-score rows are 2026 fixtures."""
 
 import polars as pl
 

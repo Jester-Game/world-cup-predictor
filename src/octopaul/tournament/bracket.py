@@ -2,23 +2,16 @@
 
 Match numbering follows the openfootball schedule row order: 73-88 Round of 32,
 89-96 Round of 16, 97-100 quarter-finals, 101-102 semi-finals, 103 third place
-(L101 v L102), 104 final (W101 v W102). Loaders validate this layout at import
-of the template and raise rather than guessing if the schedule ever drifts.
+(L101 v L102), 104 final (W101 v W102); the template validates this layout.
 
-Third-place allocation uses the OFFICIAL table from Annexe C of the FIFA World
-Cup 26 Regulations (May 2026 edition, digitalhub.fifa.com), embedded below as
-495 rows - one per C(12,8) combination of qualified third-place groups. The
-extraction was cross-validated: every row respects the allowed-groups set of
-each R32 slot in the schedule, rows cover exactly all 495 combinations, and
-each row assigns 8 distinct groups. A deterministic backtracking fallback
-(slots in match order, candidates in the caller-supplied or alphabetical
-order) exists ONLY for non-official slot definitions passed in by tests; real
-tournament paths always hit the official table.
+Third-place allocation uses the OFFICIAL Annexe C table from the FIFA World Cup
+26 Regulations (May 2026 edition), embedded below as 495 rows, one per C(12,8)
+combination of qualified third-place groups. A deterministic backtracking
+fallback exists only for non-official slot definitions passed in by tests.
 
 Approximation, stated honestly: FIFA ranks the twelve third-placed teams by
-points, goal difference, goals scored, fair-play conduct points, then FIFA
-ranking. We model the first three and break exact ties with the supplied rng
-instead of conduct points / FIFA ranking (see groups.py for the same caveat).
+points, GD, GF, fair-play conduct, then FIFA ranking. We model the first three
+and break exact ties with the supplied rng (see groups.py for the same caveat).
 """
 
 import functools
@@ -157,8 +150,7 @@ class ThirdSlot(NamedTuple):
 
 @functools.lru_cache(maxsize=1)
 def knockout_template() -> dict[int, tuple[str, str]]:
-    """match_no -> (team1 label, team2 label) for matches 73-104, validated
-    against the layout this module assumes."""
+    """match_no -> (team1 label, team2 label) for matches 73-104, layout-validated."""
     matches = load_matches()
     if matches.height != 104:
         raise ValueError(f"expected 104 schedule rows, got {matches.height}")
@@ -210,8 +202,8 @@ def _annex_c() -> dict[str, str]:
 def rank_third_place(
     thirds: list[tuple[str, TeamRecord]], rng: np.random.Generator
 ) -> list[tuple[str, TeamRecord]]:
-    """Order (group, record) entries by points, GD, GF; exact ties broken by
-    rng (not fair play / FIFA ranking - see module docstring). Top 8 qualify."""
+    """Order (group, record) by points, GD, GF; exact ties broken by rng (see
+    module docstring). Top 8 qualify."""
     if len({g for g, _ in thirds}) != len(thirds):
         raise ValueError("duplicate group among third-place entries")
     by_team = {rec.team: (g, rec) for g, rec in thirds}
@@ -243,10 +235,8 @@ def allocate_thirds(
 ) -> dict[int, str]:
     """match_no -> qualified third-place group for each third-place R32 slot.
 
-    With the real slots (r32_slots omitted) the official Annexe C row for the
-    qualified combination is used. Custom slots fall back to deterministic
-    backtracking: slots in match order, candidates in the order given (sets
-    are sorted alphabetically first).
+    Real slots (r32_slots omitted) use the official Annexe C row; custom slots
+    fall back to backtracking (slots in match order, candidates as given).
     """
     candidates = (
         sorted(qualified_groups)
@@ -279,7 +269,7 @@ def resolve_r32(
     group_standings: Mapping[str, list[TeamRecord]], rng: np.random.Generator
 ) -> list[tuple[int, str, str]]:
     """(match_no, team1, team2) for matches 73-88 from settled group standings
-    keyed by group letter 'A'..'L', each a ranking best-first."""
+    keyed 'A'..'L', each best-first."""
     if set(group_standings) != set(GROUPS):
         raise ValueError(f"need standings for groups {GROUPS}, got {sorted(group_standings)}")
     seen: set[str] = set()
@@ -316,7 +306,7 @@ def participants(
     r32_teams: Mapping[int, tuple[str, str]],
     results_so_far: Mapping[int, str],
 ) -> tuple[str, str]:
-    """Real (team1, team2) for any knockout match, chasing W/L references
+    """Real (team1, team2) for any knockout match, resolving W/L references
     recursively. Raises if an upstream match is undecided."""
     if not R32_FIRST <= match_no <= FINAL:
         raise ValueError(f"match {match_no} is not a knockout match")
@@ -345,8 +335,8 @@ def advance(
     winner: str,
     r32_teams: Mapping[int, tuple[str, str]],
 ) -> dict[int, str]:
-    """Record `winner` for `match_no`, returning a new results dict. Validates
-    that the match is undecided and the winner actually contests it."""
+    """Record `winner` for `match_no`, returning a new results dict; raises
+    unless the match is undecided and the winner contests it."""
     if match_no in results_so_far:
         raise ValueError(f"match {match_no} already decided")
     team1, team2 = participants(match_no, r32_teams, results_so_far)

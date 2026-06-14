@@ -1,18 +1,10 @@
 """Paper-money sheet: model probabilities vs live market prices, with EV and Kelly stakes.
 
-PAPER ANALYSIS ONLY. EV figures assume the model's probabilities are exactly
-right — an assumption with zero scored matches behind it as of first run.
-Positive EV here is a hypothesis to be tested by the Brier track record,
-not a recommendation to wager money.
+PAPER ANALYSIS ONLY. EV assumes the model's probabilities are exactly right —
+positive EV is a hypothesis for the Brier track record, not a wager recommendation.
 
-Reads the newest predictions/<ts>/ artifacts and the newest odds snapshots;
-writes money_sheet.csv next to the predictions and prints both tables.
-
-Fixture matching: unordered (martj42-mapped) team pair, with the snapshot's
-UTC commence_time date allowed to sit +/-1 day from the prediction's
-(martj42, venue-local) date — late kickoffs in the Americas roll to the next
-UTC day. Each group-stage pair meets only once, so the tolerance cannot
-cross-match fixtures.
+Reads the newest predictions/<ts>/ artifacts and odds snapshots, writes
+money_sheet.csv. Fixtures matched on the unordered team pair within +/-1 day.
 """
 
 import datetime as dt

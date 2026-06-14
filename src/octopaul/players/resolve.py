@@ -1,21 +1,13 @@
 """Entity resolution: FIFA squad players -> Transfermarkt player_ids.
 
-Candidate pool is the union of the davidcariboo archive (major leagues,
-DOB as datetime strings) and the salimt datalake profiles (92k players,
-name carries an embedded "(<tm_id>)" suffix, DOB as plain dates). Both use
-the same Transfermarkt id namespace, deduped on player_id.
-
-Staged matching, conservative — no match beats a wrong match:
-  1. exact normalized name + exact DOB
-  1b. exact token-SORTED name + exact DOB (handles family-name-first vs
-      given-name-first, e.g. "Hwang Hee-chan" vs "Hee-chan Hwang")
+Conservative staged matching (no match beats a wrong match):
+  1.  exact normalized name + exact DOB
+  1b. exact token-SORTED name + exact DOB (family-name-first vs given-name-first)
   2s. same DOB + token containment ("Bremer" <-> "Gleison Bremer")
-  2. same DOB + fuzzy token-sorted name (ratio >= 0.85, unique best);
-     the 0.70-0.85 band is written to review.csv with the suggested
-     candidate — never auto-claimed
-  3. unique exact name match where DOB is missing on the TM side
-Everything else lands in unmatched.csv for manual review or the FBref
-scrape; players from leagues outside both dumps stay legitimately unmatched.
+  2.  same DOB + fuzzy token-sorted name (ratio >= 0.85, unique best);
+      the 0.70-0.85 band goes to review.csv, never auto-claimed
+  3.  unique exact name where DOB is missing on the TM side
+Everything else lands in unmatched.csv.
 """
 
 import difflib
@@ -118,7 +110,7 @@ def resolve() -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
 
     for r in sq.iter_rows(named=True):
         dob = r["date_of_birth"]
-        # Stage 1 / 1b: exact name (then token-sorted) + exact DOB
+        # Stage 1 / 1b: exact name (then token-sorted) + DOB
         exact = [c for c in by_norm.get(r["norm_name"], []) if c["dob"] == dob and dob]
         if exact:
             _claim(r, exact[0], "1", 1.0)
@@ -127,7 +119,7 @@ def resolve() -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
         if sort_exact:
             _claim(r, sort_exact[0], "1b", 1.0)
             continue
-        # Stage 2s: same DOB + token containment ("Bremer" <-> "Gleison Bremer")
+        # Stage 2s: same DOB + token containment
         if dob is not None:
             cands = by_dob.get(dob, [])
             rtok = set(r["sorted_name"].split())
@@ -149,7 +141,7 @@ def resolve() -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
             ):
                 _claim(r, scored[0][1], "2", scored[0][0])
                 continue
-            # 0.70-0.85: plausible (same birthday) but not certain — human review, never auto-claim
+            # 0.70-0.85: human review, never auto-claim
             if scored and 0.70 <= scored[0][0] < 0.85:
                 review_rows.append(
                     {"team": r["team"], "player": r["player"], "dob": str(dob),

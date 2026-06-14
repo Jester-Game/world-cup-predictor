@@ -1,22 +1,11 @@
-"""Group-stage settlement with FIFA World Cup 26 tiebreakers.
+"""Group-stage settlement with FIFA World Cup 26 tiebreakers (Article 13).
 
-Implements Article 13 of the FIFA World Cup 26 Regulations (May 2026 edition,
-digitalhub.fifa.com, pp. 26-27). Teams are ranked by points; teams EQUAL ON
-POINTS are separated by, in order:
-- step 1: head-to-head points, head-to-head goal difference, head-to-head
-  goals scored, over the matches between the teams concerned;
-- step 2: criteria a)-c) re-applied to the matches between the teams still
-  tied only (iterated here until they stop separating anyone), then overall
-  goal difference, overall goals scored, team conduct score - applied in
-  order without restarting for teams remaining after a criterion;
-- step 3: successive published editions of the FIFA World Ranking.
-Drawing of lots is not a criterion anywhere in Article 13.
+Teams equal on points are separated, in order, by: (1) head-to-head points, GD,
+GF over the matches between the tied teams, re-applied to still-tied subsets;
+(2) overall GD, GF, conduct score; (3) FIFA World Ranking editions.
 
-Approximations, stated honestly:
-- Team conduct score (step 2f) and the FIFA ranking editions (step 3) are NOT
-  modeled: teams still tied after head-to-head re-application and overall
-  goal difference / goals scored go to a random draw via the supplied rng.
-  This only matters for exact ties on all five modeled sporting criteria.
+Approximation, stated honestly: conduct score (2f) and FIFA ranking (3) are NOT
+modeled; teams still tied after that go to a random draw via the supplied rng.
 """
 
 from itertools import groupby
@@ -44,8 +33,8 @@ def rank_key(record: TeamRecord) -> tuple[int, int, int]:
 
 
 def group_table(results: list[Result], teams: list[str]) -> dict[str, TeamRecord]:
-    """Stats per team. Teams without results get zero rows; unknown teams and
-    negative scores raise rather than being silently dropped."""
+    """Stats per team (zero rows for teams without results); unknown teams and
+    negative scores raise."""
     stats = {t: [0, 0, 0, 0, 0, 0, 0] for t in teams}
     for team1, team2, goals1, goals2 in results:
         if team1 not in stats or team2 not in stats:
@@ -91,9 +80,8 @@ def _order_on_points_tie(
     rng: np.random.Generator,
 ) -> list[str]:
     """Order teams level on points per Article 13 steps 1-2: head-to-head
-    points/GD/GF among `tied`, re-applied to each still-tied subset until no
-    further separation, then overall GD, overall GF, then rng (standing in
-    for conduct score and FIFA ranking)."""
+    points/GD/GF among `tied`, re-applied to still-tied subsets, then overall
+    GD, GF, then rng (see module docstring)."""
     members = set(tied)
     h2h = group_table(
         [m for m in results if m[0] in members and m[1] in members], sorted(members)
@@ -118,9 +106,8 @@ def _order_on_points_tie(
 def settle_group(
     results: list[Result], teams: list[str], rng: np.random.Generator
 ) -> list[TeamRecord]:
-    """Full ranking of `teams`, best first. Records carry overall (not
-    head-to-head) stats. Works for partial result sets too; callers wanting a
-    final table should pass the complete round robin."""
+    """Full ranking of `teams`, best first; records carry overall (not
+    head-to-head) stats. Partial result sets are allowed."""
     if len(set(teams)) != len(teams):
         raise ValueError(f"duplicate team in {teams}")
     table = group_table(results, teams)

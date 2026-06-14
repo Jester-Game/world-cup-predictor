@@ -1,13 +1,8 @@
 """Team-name bridge: external namespaces -> martj42 results namespace.
 
-The openfootball schedule agrees with martj42 on 46 of the 48 qualified
-teams; the explicit overrides below cover the rest (verified against the
-actual 2026 fixture rows embedded in results.csv), plus the FIFA-official
-spellings that odds feeds and ESPN use. Resolution is strict: wc_team_map()
-requires every schedule team to map to a name that actually appears in
-martj42 AND in the martj42 2026 World Cup fixtures, and raises listing the
-offenders otherwise — no fuzzy matching, no silent passthrough of unknown
-names.
+Explicit overrides only (no fuzzy matching). wc_team_map() resolves strictly:
+every schedule team must map to a name present in both martj42 and the martj42
+2026 World Cup fixtures, else it raises listing the offenders.
 """
 
 import polars as pl
@@ -20,11 +15,7 @@ _EXPLICIT = {
     "Bosnia & Herzegovina": "Bosnia and Herzegovina",
     "Bosnia-Herzegovina": "Bosnia and Herzegovina",  # ESPN's hyphenated form
     "USA": "United States",
-    # FIFA-official / odds-feed spellings -> martj42. The Odds API h2h+outright
-    # snapshots of 2026-06-11 resolve fully with the two entries above (they
-    # use "South Korea", "Turkey", "Ivory Coast", "DR Congo", "Curaçao"
-    # verbatim); these cover the official FIFA variants other feeds are known
-    # to use. Explicit only — no fuzzy matching.
+    # FIFA-official / odds-feed spellings -> martj42.
     "Türkiye": "Turkey",
     "Korea Republic": "South Korea",
     "Czechia": "Czech Republic",
@@ -46,9 +37,8 @@ def wc_team_map(
 ) -> dict[str, str]:
     """schedule team name -> martj42 team name for all 48 World Cup teams.
 
-    Validates that every mapped name exists in the martj42 team namespace and
-    that the mapped set is exactly the 48 teams in the martj42 2026 fixtures.
-    Raises ValueError naming every unresolved team.
+    Validates every mapped name against martj42 and that the mapped set is
+    exactly the 48 martj42 2026 fixture teams; raises naming any offender.
     """
     teams = schedule_teams if schedule_teams is not None else schedule_mod.load_teams()
     res = results if results is not None else results_mod.load_results()

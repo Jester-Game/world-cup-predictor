@@ -1,8 +1,6 @@
-"""openfootball 2026 schedule: all 104 matches, groups, stadiums, teams.
+"""openfootball 2026 schedule: 104 matches, groups, stadiums, teams.
 
-Knockout rows use placeholder team labels until brackets resolve, and some
-fields may be absent — loaders tolerate missing keys and surface nulls
-rather than guessing.
+Knockout rows carry placeholder team labels; missing fields surface as nulls.
 """
 
 import json
@@ -13,8 +11,7 @@ import polars as pl
 from octopaul.config import SCHEDULE_DIR
 
 _TIME_RE = re.compile(r"(\d{1,2}):(\d{2})\s*UTC([+-]\d+(?:\.\d+)?)?")
-# Two formats appear in stadiums.json: 49°16'36"N 123°6'43"W (DMS, seconds may be
-# decimal e.g. 48.7") and 37.403°N 121.970°W (decimal degrees).
+# stadiums.json coords: DMS 49°16'36"N 123°6'43"W or decimal 37.403°N 121.970°W.
 _DMS_RE = re.compile(r"""^(\d+)°(\d+)'([\d.]+)"([NS])\s+(\d+)°(\d+)'([\d.]+)"([EW])$""")
 _DD_RE = re.compile(r"""^([\d.]+)°([NS])\s+([\d.]+)°([EW])$""")
 

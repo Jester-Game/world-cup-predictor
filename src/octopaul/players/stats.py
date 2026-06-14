@@ -1,12 +1,8 @@
 """Compile per-player stat tables for the 2026 squads (M1 inputs).
 
-Joins resolved Transfermarkt ids against the local archive — market values,
-club appearances (minutes/goals/assists), and injury history. No network.
-Players without a resolved id (or with an id absent from a given table) get
-nulls, never fabricated values; coverage columns make the gaps measurable.
-
-Recency windows are computed relative to the tournament start, not "now",
-so reruns are reproducible.
+Joins resolved Transfermarkt ids against the local archive (values, appearances,
+injuries); missing data is null, never fabricated. Recency windows are relative
+to tournament start, not "now", so reruns are reproducible.
 """
 
 import datetime as dt
@@ -45,10 +41,7 @@ def _latest_value(ids: pl.Series) -> pl.DataFrame:
 
 
 def _salimt_value_fallback(ids: pl.Series) -> pl.DataFrame:
-    """Latest market value from the salimt datalake (raw EUR, verified same
-    unit as the archive). The dump is stale (values through ~2025-09), so this
-    is strictly a fallback for players the archive doesn't value — staleness
-    is exposed via value_source/value_date, never hidden."""
+    """Stale datalake fallback for players the archive doesn't value (staleness exposed via value_source/value_date)."""
     return (
         tm.latest_market_values()
         .filter(pl.col("player_id").is_in(ids.to_list()) & (pl.col("value") > 0))
@@ -129,7 +122,7 @@ def build() -> pl.DataFrame:
         .with_columns(
             (pl.col("goals_1y") / (pl.col("minutes_1y") / 90)).round(3).alias("goals_per90_1y"),
             (pl.col("assists_1y") / (pl.col("minutes_1y") / 90)).round(3).alias("assists_per90_1y"),
-            # still injured at kickoff = last recorded spell ends after tournament start
+            # injured at kickoff = last spell ends after tournament start
             (pl.col("last_injury_end") > KICKOFF).fill_null(False).alias("injured_at_kickoff"),
         )
     )

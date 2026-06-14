@@ -1,48 +1,23 @@
 """Do contextual situational features improve match predictions out of
 sample over Dixon-Coles? A leak-free, paired, placebo-controlled ablation.
 
-For each held-out World Cup (2022, 2018) this scores, on exactly the same 64
-matches and outcome rules as scripts/backtest.py and scripts/ablate_value.py:
-
-- B1            time-decayed Dixon-Coles at xi = 0.0018 (the backtest baseline)
-- one stack per feature family, each a generalized multinomial-logit head
-  (octopaul.features.situational.FeatureStack) on (ln DC probs, the feature):
-    * stakes     group dead-rubber / stakes asymmetry (MD3 matches only)
-    * fatigue    club-minutes load difference (home - away), coverage-aware
-    * travel     travel-distance + rest-day differences (2018 has real
-                 variation; 2022 has ~none)
-    * valuesplit attack-unit and defence-unit log-value differences as TWO
-                 separate features (the key new hypothesis vs the NULL total)
-    * combined   all of the above features in one stack
-- *_placebo    the matching stack fitted with the feature coefficients FROZEN
-               at 0 — pure DC recalibration. If a feature stack beats B1 but
-               its placebo does too, the gain is calibration, not the feature.
+For each held-out World Cup (2022, 2018), scored on the same 64 matches and
+outcome rules as scripts/backtest.py:
+- B1            time-decayed Dixon-Coles at xi = 0.0018 (backtest baseline)
+- one FeatureStack per family on (ln DC probs, the feature):
+    * stakes     group dead-rubber / stakes asymmetry (MD3 only)
+    * fatigue    club-minutes load difference, coverage-aware
+    * travel     travel-distance + rest-day differences
+    * valuesplit attack-unit and defence-unit log-value differences
+    * combined   all of the above in one stack
+- *_placebo    the matching stack with feature coefficients frozen at 0 —
+               separates real signal from recalibration.
 - uniform      (1/3, 1/3, 1/3), added by the harness.
 
-LEAK-FREE DESIGN (mirrors scripts/ablate_value.py):
-- The cutoff is DERIVED from the data (first tournament match minus one day)
-  and verified against the known start dates; every training frame passes
-  eval.ablation.assert_no_leakage and the valuation table is hard-filtered to
-  the cutoff before any feature is built.
-- The stacking head is trained ONLY on pre-cutoff internationals, and the DC
-  probabilities it sees are OUT OF SAMPLE: yearly time folds, each fold's DC
-  fitted through the fold cutoff and producing probabilities only for the
-  following year. The feature columns for the training rows are likewise
-  built strictly as-of each match date.
-- Outcomes follow the backtest convention: the 120-minute score decides, so a
-  shootout is a draw.
-
-REPORTING:
-- per feature: mean brier / log_loss / rps and the PAIRED difference
-  (feature_stack - B1) with standard error and n, plus the placebo paired
-  difference so real signal is separable from recalibration.
-- each feature is evaluated BOTH on all 64 matches and on the restricted
-  subset where it actually varies (stakes -> MD3 with nonzero asymmetry;
-  travel -> 2018 only / where venues differ), and the script says which.
-- coverage tables for the fatigue and value-split features.
-
-A clearly-reported NULL is a successful outcome. Nothing here is tuned to the
-test set: the stack coefficients are learned only on pre-cutoff data.
+Stacks are trained only on pre-cutoff internationals with out-of-sample DC
+probs (yearly time folds); every frame passes assert_no_leakage. Each feature is
+reported on all 64 matches and on the subset where it varies. A clearly-reported
+NULL is a successful outcome.
 """
 
 import argparse
@@ -65,8 +40,7 @@ TRAIN_START_YEARS = 3
 MIN_DC_WINDOW_DAYS = 365
 OUT_DIR = PROCESSED / "backtests"
 
-# Known first-match dates, used to VERIFY the data-derived cutoff (identical
-# to scripts/backtest.py and scripts/ablate_value.py).
+# Known first-match dates, used to verify the data-derived cutoff.
 TOURNAMENTS = {
     "wc2022": (2022, dt.date(2022, 11, 20)),
     "wc2018": (2018, dt.date(2018, 6, 14)),
@@ -79,15 +53,11 @@ TM_NAME_ALIASES = {
 }
 TM_TEAM_SUPPLEMENT = {"Cameroon": 3434}
 
-# Feature families and their member columns (each a home/away contribution
-# pair). The stakes feature is antisymmetric so it is one column entered as
-# (+asym on home logit, -asym on away logit) — see how rows are built below.
+# Feature families.
 FEATURE_FAMILIES = ("stakes", "fatigue", "travel", "valuesplit", "combined")
 
 
-# ---------------------------------------------------------------------------
-# shared plumbing replicated from the backtest / value ablation
-# ---------------------------------------------------------------------------
+# Shared plumbing replicated from the backtest / value ablation.
 
 
 def build_outcomes(wc: pl.DataFrame, shootouts: pl.DataFrame) -> pl.DataFrame:
@@ -186,18 +156,14 @@ def load_appearances_through(cutoff: dt.date) -> pl.DataFrame:
     return ap
 
 
-# ---------------------------------------------------------------------------
-# per-team / per-match feature assembly (as-of, leak-free)
-# ---------------------------------------------------------------------------
+# Per-match feature assembly (as-of, leak-free).
 
-# The full feature set entered into the combined stack, with each member's
-# contribution to the (home, away) logits expressed as a home value and an
-# away value. The stack learns one coefficient per column.
+# Combined-stack columns; each emits a (home, away) logit contribution pair.
 COMBINED_COLS = (
     "stakes",  # antisymmetric: (+asym, -asym)
-    "fatigue",  # own-side load (fresher = lower minutes): (home_load, away_load)
-    "travel",  # antisymmetric travel disadvantage: (travel_diff, -travel_diff)
-    "rest",  # antisymmetric rest advantage: (rest_diff, -rest_diff)
+    "fatigue",  # own-side load: (home_load, away_load)
+    "travel",  # antisymmetric: (travel_diff, -travel_diff)
+    "rest",  # antisymmetric: (rest_diff, -rest_diff)
     "att_value",  # own-side attack log value
     "def_value",  # own-side defence log value
 )
@@ -212,8 +178,7 @@ FAMILY_COLS = {
 
 
 def _zscore(series: np.ndarray) -> tuple[np.ndarray, float, float]:
-    """Standardize for numerical conditioning; returns (z, mean, std).
-    Constant columns map to all-zeros (std 1)."""
+    """Standardize for conditioning; returns (z, mean, std). Constant columns map to zeros."""
     mu = float(np.nanmean(series)) if series.size else 0.0
     sd = float(np.nanstd(series)) if series.size else 0.0
     if not np.isfinite(sd) or sd < 1e-9:
@@ -228,16 +193,11 @@ def assemble_features(
     travel: pl.DataFrame | None,
     unit_vals: dict[str, tuple[float | None, float | None]] | None,
 ) -> dict[str, np.ndarray]:
-    """Build the home/away contribution arrays for every COMBINED column on
-    a set of matches `fold` (date, home_team, away_team).
+    """Home/away contribution arrays {col: (n, 2)} for every COMBINED column.
 
-    For antisymmetric quantities (stakes, travel, rest) the column is a
-    signed value put on the home logit and its negative on the away logit.
-    For own-side quantities (fatigue load, att/def value) the home team's
-    value goes on the home logit and the away team's on the away logit, and
-    the SHARED coefficient learns the common direction. Missing values map
-    to 0 contribution (no fabricated information). Returns
-    {col: array (n, 2)} for the COMBINED columns.
+    Antisymmetric quantities (stakes, travel, rest) put a signed value on the home
+    logit and its negative on the away logit; own-side quantities (fatigue, att/def
+    value) put each team's value on its own logit. Missing values map to 0.
     """
     n = fold.height
     home = fold["home_team"].to_list()
@@ -246,7 +206,7 @@ def assemble_features(
 
     out: dict[str, np.ndarray] = {}
 
-    # stakes: antisymmetric, MD3-only (0 elsewhere)
+    # stakes: antisymmetric, MD3-only.
     asym = np.zeros(n)
     if stakes is not None:
         sm = {
@@ -257,7 +217,7 @@ def assemble_features(
             asym[i] = sm.get((dates[i], home[i], away[i]), 0.0)
     out["stakes"] = np.column_stack([asym, -asym])
 
-    # fatigue: own-side mean club minutes (load); fresher team has fewer
+    # fatigue: own-side mean club minutes.
     fat_h = np.zeros(n)
     fat_a = np.zeros(n)
     if fatigue is not None:
@@ -288,7 +248,7 @@ def assemble_features(
     out["travel"] = np.column_stack([tdiff, -tdiff])
     out["rest"] = np.column_stack([rdiff, -rdiff])
 
-    # attack / defence value: own-side log value, standardized jointly
+    # attack / defence value: own-side log value, jointly standardized.
     att_h = np.zeros(n)
     att_a = np.zeros(n)
     def_h = np.zeros(n)
@@ -345,9 +305,7 @@ def build_fatigue_map(
     return fmap, fat
 
 
-# ---------------------------------------------------------------------------
-# stack training: time-folded out-of-sample DC probabilities, pre-cutoff only
-# ---------------------------------------------------------------------------
+# Stack training: time-folded out-of-sample DC probabilities, pre-cutoff only.
 
 
 def build_stack_training(
@@ -358,20 +316,12 @@ def build_stack_training(
     units: pl.DataFrame,
     appearances: pl.DataFrame,
 ) -> pl.DataFrame:
-    """One row per pre-cutoff international where the fold DC model knows both
-    teams: (p_home, p_draw, p_away, outcome_idx, neutral) plus the assembled
-    feature contributions for every COMBINED column.
+    """One row per pre-cutoff international: (p_home, p_draw, p_away, outcome_idx)
+    plus feature contributions for every COMBINED column.
 
-    The stakes feature does not apply to ordinary internationals (no group
-    matchday-3 context), so it is 0 for all training rows — its coefficient
-    is therefore learned ONLY from the World Cup test matches' own MD3
-    structure, which makes the stakes stack effectively a recalibration on
-    the test set's MD3 subset. To give the stakes coefficient honest
-    pre-cutoff signal we instead learn it from PAST World Cups' MD3 matches
-    that precede the cutoff (handled by the caller, which feeds prior WC MD3
-    rows in); here we just emit the value/fatigue/travel feature columns,
-    which DO have pre-cutoff signal from internationals. Stakes/travel/rest
-    columns are emitted as 0 for non-WC internationals.
+    Stakes/travel/rest have no signal for ordinary internationals and are emitted
+    as 0; the stakes coefficient gets its pre-cutoff signal from prior World Cups'
+    MD3 rows fed in by the caller (build_wc_md3_training).
     """
     fold_cutoffs = []
     for years_back in range(TRAIN_START_YEARS, 0, -1):
@@ -398,17 +348,15 @@ def build_stack_training(
             continue
 
         teams = sorted(set(fold["home_team"]) | set(fold["away_team"]))
-        # as-of features evaluated at the FOLD CUTOFF (a single as-of point
-        # for the fold's year of matches — the same approximation the value
-        # ablation uses for stack training).
+        # As-of features evaluated at the fold cutoff.
         unit_vals = build_unit_vals(link, vals, units, teams, fc)
         fmap, _ = build_fatigue_map(link, appearances, vals, teams, fc)
 
         feats = assemble_features(
             fold.select("date", "home_team", "away_team"),
-            stakes=None,  # no group context for ordinary internationals
+            stakes=None,  # no group context for friendlies
             fatigue=fmap,
-            travel=None,  # travel is tournament-specific; 0 for friendlies
+            travel=None,  # tournament-specific; 0 for friendlies
             unit_vals=unit_vals,
         )
         probs = [
@@ -438,11 +386,7 @@ def build_wc_md3_training(
     cutoff: dt.date,
     fold_dc_cutoff: dt.date,
 ) -> pl.DataFrame:
-    """Stakes-feature training rows: matchday-3 matches from PAST World Cups
-    that precede the cutoff, scored with a DC model fitted before each such
-    tournament. Gives the stakes coefficient real pre-cutoff signal instead
-    of learning it from the held-out tournament. Returns the same schema as
-    build_stack_training (only the stakes column is nonzero)."""
+    """Stakes-feature training rows from prior World Cups' MD3 matches (only the stakes column is nonzero)."""
     frames = []
     prior_wcs = (
         playable.filter(pl.col("tournament") == "FIFA World Cup")
@@ -458,10 +402,10 @@ def build_wc_md3_training(
             & (pl.col("date").dt.year() == yr)
         ).sort("date", maintain_order=True)
         if wc.height != 64:
-            continue  # only the 32-team format has the clean 48-match groups
+            continue  # only the 32-team format has clean 48-match groups
         wc_first = wc["date"].min()
         wc_cutoff = wc_first - dt.timedelta(days=1)
-        # need at least a year of DC training data after TRAIN_START
+        # Need at least a year of DC training data.
         if (wc_cutoff - dixon_coles.TRAIN_START).days < MIN_DC_WINDOW_DAYS:
             continue
         try:
@@ -506,9 +450,7 @@ def build_wc_md3_training(
     return pl.concat(frames)
 
 
-# ---------------------------------------------------------------------------
-# per-tournament run
-# ---------------------------------------------------------------------------
+# Per-tournament run.
 
 
 def _train_arrays(train_rows: pl.DataFrame, cols: tuple[str, ...]):
@@ -548,7 +490,7 @@ def run_tournament(
     appearances = load_appearances_through(cutoff)
     teams = sorted(set(wc["home_team"]) | set(wc["away_team"]))
 
-    # ---- test-set feature inputs (as-of the cutoff / fixture structure) ----
+    # Test-set feature inputs (as-of the cutoff).
     stakes_tbl = sit.group_stakes_asymmetry(
         wc.select("date", "home_team", "away_team", "home_score", "away_score")
     )
@@ -556,7 +498,7 @@ def run_tournament(
     unit_vals = build_unit_vals(link, vals, units, teams, cutoff)
     fmap, fat_tbl = build_fatigue_map(link, appearances, vals, teams, cutoff)
 
-    # ---- coverage reporting ----
+    # Coverage reporting.
     att_cov = sum(1 for v in unit_vals.values() if v[0] is not None)
     def_cov = sum(1 for v in unit_vals.values() if v[1] is not None)
     print(f"\n--- {name}: value-split coverage at {cutoff} ---")
@@ -585,7 +527,7 @@ def run_tournament(
         f"travel difference, max |travel_diff| = {max_travel:.0f} km ---"
     )
 
-    # ---- stack training: pre-cutoff, DC out-of-sample via time folds ----
+    # Stack training: pre-cutoff, DC out-of-sample via time folds.
     print(f"\n--- {name}: stack training folds (internationals) ---")
     train_rows = build_stack_training(
         playable, cutoff, link, vals, units, appearances
@@ -598,19 +540,19 @@ def run_tournament(
         train_rows_full = train_rows
         print("  (no prior 32-team World Cup before cutoff — stakes coef = 0)")
 
-    # ---- B1: the backtest baseline DC, fitted through the real cutoff ----
+    # B1: backtest baseline DC, fitted through the real cutoff.
     train = playable.filter(pl.col("date") <= cutoff)
     assert_no_leakage(train, cutoff)
     b1 = dixon_coles.fit(results=train, through=cutoff, xi=XI)
 
-    # verify the reduction property on a real fixture
+    # Verify identity coefficients reproduce B1.
     ident = sit.FeatureStack(1.0, np.zeros(1), 0.0, ("x",), n_train=0)
     probe = b1.outcome_probs(wc["home_team"][0], wc["away_team"][0], True)
     assert np.allclose(
         ident.predict(probe, np.array([[2.5, -2.5]])), probe, atol=1e-12
     ), "identity FeatureStack failed to reduce to Dixon-Coles"
 
-    # ---- assemble the test-set feature contributions on all 64 matches ----
+    # Test-set feature contributions on all 64 matches.
     test_feats = assemble_features(
         wc.select("date", "home_team", "away_team"),
         stakes=stakes_tbl,
@@ -620,7 +562,7 @@ def run_tournament(
     )
 
     def make_probs_fn(stack: sit.FeatureStack, cols: tuple[str, ...]):
-        # index the test feature arrays by match identity
+        # Index test feature arrays by match identity.
         keyed = {}
         for i, r in enumerate(wc.iter_rows(named=True)):
             key = (r["date"], r["home_team"], r["away_team"])
@@ -629,7 +571,7 @@ def run_tournament(
             ).T  # shape (k, 2)
 
         def fn(home: str, away: str, neutral: bool) -> tuple[float, float, float]:
-            # find this fixture's date via the wc table (home/away unique per WC)
+            # Find this fixture's date (home/away unique per WC).
             row = wc.filter(
                 (pl.col("home_team") == home) & (pl.col("away_team") == away)
             )
@@ -639,7 +581,7 @@ def run_tournament(
 
         return fn
 
-    # ---- fit one stack (and placebo) per feature family, score, collect ----
+    # Fit one stack (and placebo) per feature family, score, collect.
     model_probs = {f"B1_dc_xi{XI:.4f}": b1.outcome_probs}
     stack_summaries = {}
     for fam in FEATURE_FAMILIES:
@@ -657,7 +599,7 @@ def run_tournament(
         "date", "home_team", "away_team", "neutral", "outcome_idx", "stage"
     )
     per_match, summary_all = score_models(matches, model_probs)
-    # tag rows so we can restrict to where features vary
+    # Tag rows so we can restrict to where features vary.
     md3_keys = set(
         (r["date"], r["home_team"], r["away_team"])
         for r in md3.filter(pl.col("stakes_asym") != 0.0).iter_rows(named=True)

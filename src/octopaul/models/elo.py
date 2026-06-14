@@ -1,28 +1,23 @@
 """World Football Elo ratings (eloratings.net methodology).
 
-Expected score uses a 100-point home advantage unless the match is neutral:
 We = 1 / (1 + 10**(-dr/400)) with dr = r_home - r_away + (0 if neutral else 100).
-Update: R' = R + K*G*(W - We), zero-sum between the two teams, W in {1, 0.5, 0}.
+Update: R' = R + K*G*(W - We), zero-sum, W in {1, 0.5, 0}.
 
-K by tournament (substring match on the tournament column, case-insensitive,
-checked in this order so qualifiers never inherit the finals weight):
-  1. 'qualification' anywhere, or 'UEFA Nations League'        -> 40
+K by tournament (case-insensitive substring, checked in order so qualifiers
+never inherit the finals weight):
+  1. 'qualification' or 'UEFA Nations League'                  -> 40
   2. exactly 'FIFA World Cup' (the finals)                     -> 60
   3. continental finals: UEFA Euro, Copa América/America,
      AFC Asian Cup, African/Africa Cup of Nations, Gold Cup,
      CONCACAF Championship, OFC/Oceania Nations Cup            -> 50
   4. 'Friendly'                                                -> 20
-  5. everything else (minor cups, regional tournaments, etc.)  -> 30
+  5. everything else                                           -> 30
 
-Goal-difference multiplier on the absolute margin N:
-  N <= 1 -> 1;  N == 2 -> 1.5;  N >= 3 -> (11 + N) / 8.
+Goal-difference multiplier on margin N: N<=1 -> 1; N==2 -> 1.5; N>=3 -> (11+N)/8.
 
-Approximations vs eloratings.net proper: every team starts at 1500 (the site
-seeds historical ratings), no rating decay, and the dataset's tournament
-strings drive K rather than the site's hand-curated per-event weights. The
-martj42 data has 'Oceania Nations Cup' rather than 'OFC Nations Cup'; both
-spellings are matched. 'CONCACAF Nations League' is not the UEFA competition
-and falls through to the default K=30.
+Approximations vs eloratings.net proper: every team starts at 1500, no decay,
+and dataset tournament strings drive K. 'Oceania Nations Cup' and 'OFC Nations
+Cup' are both matched; 'CONCACAF Nations League' falls through to K=30.
 """
 
 import datetime

@@ -1,39 +1,19 @@
 """octopaul official forecast: Monte Carlo over the full 2026 World Cup.
 
-Pipeline: Elo through today + time-decayed Dixon-Coles, then --sims full
-tournament simulations (group stage -> Annexe C thirds allocation -> R32 ->
-... -> final), writing predictions/<UTC-ISO-minutes>/.
+Elo through today + time-decayed Dixon-Coles, then --sims tournament simulations
+(groups -> Annexe C thirds -> R32 -> ... -> final), writing predictions/<UTC>/.
 
-Modeling choices, stated honestly:
-- Group matches are sampled from DC score matrices (truncated at 10 goals and
-  renormalized). Neutrality and host home advantage come from the martj42
-  fixture rows' neutral column, so the host nations' own group games carry
-  home advantage.
-- Knockout venues are fixed per match number in the openfootball schedule, so
-  each knockout slot's host country is known in advance: the schedule's
-  ground (city) is joined to the stadium list's country_code. When a
-  simulated knockout participant IS that venue country's host nation
-  (Mexico / United States / Canada), the match is scored with neutral=False
-  and the host as the DC home side (sides swapped if the bracket had the host
-  as team2); all other knockout matches stay neutral. martj42 itself only
-  carries fixture rows (and hence neutral flags) for the group stage.
-- Knockout 90-minute draws are resolved by one Bernoulli draw with p = the
-  Elo expected score of the bracket-home side (neutral). This Elo-weighted
-  coin stands in for extra time + penalties until a real match engine lands;
-  it stays neutral even in host knockout matches (DC home advantage covers
-  the 90 minutes only).
-- match_probs_upcoming.csv adds top_scorelines (the 3 most likely scorelines
-  from the DC matrix, "1-0:15.4%|..." ) and p_over_2_5 (P[total goals >= 3]).
-  Both come from the same 10-goal-truncated, renormalized DC score matrix
-  the simulation samples from.
-- Already-played 2026 group results are used verbatim instead of sampled, so
-  mid-tournament re-runs stay honest (none played for the first run).
-- The third-place playoff (match 103) is not simulated; it affects no
-  reported probability.
-- p_advance_r32 = reached the round of 32; p_r16/p_qf/p_sf/p_final = reached
-  that round; p_champion = won the final. Monotone by construction.
-- "Next 72h" for match_probs_upcoming.csv is date-granular (martj42 fixture
-  rows carry no kickoff time): matches dated today through today+2.
+Honest modeling notes:
+- Group matches sampled from DC score matrices (truncated at 10 goals); host
+  home advantage from the martj42 neutral column.
+- Knockout venues are fixed per match number; a participating venue-country host
+  (Mexico/US/Canada) gets DC home advantage, all other knockouts stay neutral.
+- 90-minute knockout draws resolved by an Elo-weighted Bernoulli coin (stands in
+  for extra time + penalties until a match engine lands).
+- Already-played 2026 group results are used verbatim, not sampled.
+- Third-place playoff (match 103) is not simulated.
+- p_advance_r32/p_r16/p_qf/p_sf/p_final = reached that round; p_champion = won.
+  Monotone by construction.
 """
 
 import argparse
@@ -63,12 +43,7 @@ HOST_BY_CC = {"mx": "Mexico", "us": "United States", "ca": "Canada"}
 
 
 def knockout_hosts() -> dict[int, str]:
-    """match_no (73-104) -> martj42 name of the venue country's host nation.
-
-    Knockout venues are fixed per match number in the openfootball schedule;
-    the schedule ground (city) joins load_stadiums() city -> country_code.
-    Raises if any knockout ground is missing from the stadium list.
-    """
+    """match_no (73-104) -> martj42 name of the venue country's host nation."""
     stadiums = schedule_mod.load_stadiums()
     cc_by_city = dict(zip(stadiums["city"].to_list(), stadiums["country_code"].to_list()))
     hosts: dict[int, str] = {}
@@ -102,8 +77,7 @@ def _win_stage(match_no: int) -> str:
 def load_inputs(today: dt.date | None = None) -> dict:
     if today is None:
         today = dt.datetime.now(dt.timezone.utc).date()
-    # current_results() = martj42 + same-day ESPN finals, so re-runs between
-    # upstream martj42 refreshes still train on (and fix) today's results
+    # martj42 + same-day ESPN finals.
     res = live.current_results()
     data_cutoff = results_mod.played(res).filter(pl.col("date") <= today)["date"].max()
 
@@ -111,8 +85,7 @@ def load_inputs(today: dt.date | None = None) -> dict:
     elo = dict(zip(elo_df["team"].to_list(), elo_df["elo"].to_list()))
     dc = dixon_coles.fit(res, through=today)
 
-    # Altitude adaptation (the one contextual feature that survived ablation):
-    # each team's home-elevation baseline, computed from history <= today.
+    # Altitude adaptation: each team's home-elevation baseline from history <= today.
     base = venue.home_elevation_baselines(results_mod.played(res).filter(pl.col("date") <= today))
     home_elev = dict(zip(base["team"].to_list(), base["home_elev_m"].to_list()))
 
@@ -135,9 +108,7 @@ def load_inputs(today: dt.date | None = None) -> dict:
                 f"fixture {row['home_team']} v {row['away_team']} does not sit in one group"
             )
         venue_elev = venue.city_elevation(row["city"])[0]
-        # Altitude physiology is negligible below ~1000 m and our effect was
-        # measured at extreme altitude; gate there rather than linearly
-        # extrapolating to modestly-elevated venues (same gate as the KO path).
+        # Gate altitude effect at 1000 m (same as the KO path).
         delta = (
             venue.altitude_goal_delta(
                 home_elev.get(row["home_team"], venue.DEFAULT_LOWLAND_M),
@@ -190,11 +161,9 @@ def simulate(
 ) -> dict[str, dict[str, int]]:
     """Counts of sims in which each team reached each stage.
 
-    If `slot_app` is provided (dict {match_no: [Counter, Counter]} covering the
-    knockout match numbers), it is filled in place with how often each team
-    occupied each side of each knockout slot — the raw material for the
-    data-driven bracket projection. Existing callers pass nothing and are
-    unaffected."""
+    If `slot_app` ({match_no: [Counter, Counter]}) is given, it is filled in place
+    with how often each team occupied each side of each knockout slot.
+    """
     rng = np.random.default_rng(seed)
     dc = inputs["dc"]
     elo = inputs["elo"]
@@ -216,7 +185,7 @@ def simulate(
 
     def ko_delta(home: str, away: str, no: int) -> tuple:
         elev = ko_venue_elev.get(no)
-        if not elev or elev < 1000:  # sea-level slots: fast path, no adjustment
+        if not elev or elev < 1000:  # sea-level fast path
             return (0.0, 0.0)
         return venue.altitude_goal_delta(
             home_elev.get(home, venue.DEFAULT_LOWLAND_M),
@@ -275,7 +244,7 @@ def simulate(
                 slot_app[no][1][side_b] += 1
             home, away = side_a, side_b
             host = ko_hosts.get(no)
-            if host == away:  # put the venue's host nation at DC home
+            if host == away:  # host nation to DC home side
                 home, away = away, home
             neutral = home != host
             idx = int(np.searchsorted(cum(home, away, neutral, ko_delta(home, away, no)), rng.random()))
@@ -304,11 +273,7 @@ def _round_name(no: int) -> str:
 
 
 def project_bracket(slot_app: dict, n_sims: int, top: int = 3) -> list[dict]:
-    """Per knockout slot, the most likely occupants of each side, by frequency.
-
-    This is NOT a single predicted bracket (the probability of any exact bracket
-    is vanishingly small). It reports, for each match position, which teams most
-    often reach it across all simulations — an honest probabilistic bracket."""
+    """Per knockout slot, the most likely occupants of each side by frequency (not a single predicted bracket)."""
     out = []
     for no in sorted(slot_app):
         a, b = slot_app[no]
@@ -342,10 +307,7 @@ def sanity_check(probs: pl.DataFrame) -> None:
 
 
 def top_scorelines(matrix: np.ndarray, k: int = 3) -> str:
-    """k most likely scorelines from a DC score matrix: "1-0:15.4%|2-0:15.1%".
-
-    Probabilities come from the truncated, renormalized matrix; ties broken
-    by flattened (home-goals-major) order for determinism."""
+    """k most likely scorelines from a DC score matrix: "1-0:15.4%|2-0:15.1%"."""
     flat = matrix.ravel()
     order = np.argsort(-flat, kind="stable")[:k]
     n = matrix.shape[1]
@@ -405,9 +367,7 @@ def _md_table(df: pl.DataFrame, fmt: dict[str, str] | None = None) -> str:
 def write_formal_outputs(
     out_dir, probs: pl.DataFrame, upcoming: pl.DataFrame, meta: dict
 ) -> None:
-    """The formal forecast record: forecast.json (canonical, machine-readable)
-    and FORECAST.md (human-readable). Committed before kickoff, these are the
-    auditable artifacts; the CSVs remain for pipelines."""
+    """Write the formal forecast record: forecast.json (canonical) and FORECAST.md (human-readable)."""
     upcoming_s = upcoming.with_columns(pl.col("date").cast(pl.Utf8))
     (out_dir / "forecast.json").write_text(
         json.dumps(

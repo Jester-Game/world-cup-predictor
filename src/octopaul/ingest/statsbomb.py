@@ -1,7 +1,6 @@
-"""StatsBomb open-data event files for WC 2018 (season 3) and WC 2022 (season 106).
+"""StatsBomb open-data for WC 2018 (season 3) and WC 2022 (season 106).
 
-Only the selectively-extracted World Cup slice lives in the data room;
-events/lineups are loaded per match on demand — never all at once.
+Events/lineups are loaded per match on demand, never all at once.
 """
 
 import json

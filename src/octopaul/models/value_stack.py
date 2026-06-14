@@ -1,44 +1,31 @@
 """Squad-market-value feature + a small stacking head over Dixon-Coles.
 
-Two pieces, both deliberately minimal:
+1. squad_log_values — approximate log squad value per (team, date): ln of the
+   sum of the top-N market values of linked players, each valued at its LAST
+   Transfermarkt valuation on/before the query date and counted active only if
+   that valuation is within `active_days`. Post-query valuations are invisible
+   (backward as-of join) — the no-leakage guarantee tested in
+   tests/test_value_stack.py.
 
-1. squad_log_values — for (team, date) queries, an approximate log squad
-   value: log of the sum of the top-N market values among players linked to
-   the team, where each player's value is their LAST Transfermarkt valuation
-   dated on/before the query date, and the player counts as "active" only if
-   that valuation is recent (within `active_days`). Valuations dated after
-   the query date are structurally invisible (backward as-of join), which is
-   the no-leakage guarantee tested in tests/test_value_stack.py.
+   Membership caveat: the salimt national_performances link is career-level
+   with no per-season dates, so "squad at date D" is "players ever capped who
+   were active around D". That set can include players first capped after D
+   (mild look-ahead, usually cheap) and misses uncapped call-ups — a talent-
+   pool value, not the announced 26-man squad.
 
-   Honest limitations of the membership side: the salimt
-   national_performances table is a CAREER-level player->national-team link
-   with no per-season dates (the `debut` column is entirely null in this
-   snapshot), so "squad at date D" is approximated as "players ever capped
-   for the team who were active in the valuation record around D". That set
-   can include players first capped after D (mild membership look-ahead; for
-   a top-18 value sum they are usually cheap at D) and misses uncapped
-   call-ups. It is a talent-pool value, not the announced 26-man squad.
-
-2. ValueStack / fit_value_stack — a 3-parameter multinomial-logit head on
-   top of Dixon-Coles probabilities:
+2. ValueStack / fit_value_stack — a 3-parameter multinomial-logit head:
 
        z_home = a * ln(pH) + b * d
        z_draw = a * ln(pD) + c
        z_away = a * ln(pA) - b * d
        (pH', pD', pA') = softmax(z)
 
-   with d = log_value_home - log_value_away. At (a, b, c) = (1, 0, 0) the
-   softmax inverts the log exactly, so the stack reduces to the raw DC
-   probabilities; b = 0 with any a > 0 preserves the DC outcome ranking.
-   The value term enters home/away antisymmetrically, so a missing value
-   feature is encoded as d = 0 (zero contribution), not as fake information.
-   Fitting `with_value=False` freezes b = 0 and yields the calibration-only
-   placebo: if the placebo matches the full stack out of sample, any gain
-   came from recalibrating DC, not from market value.
-
-   Degenerate-safe: too few training rows, a single outcome class, or a
-   failed/non-finite optimization all fall back to the identity stack
-   (a, b, c) = (1, 0, 0) with `fallback=True`, i.e. exactly Dixon-Coles.
+   with d = log_value_home - log_value_away. At (a, b, c) = (1, 0, 0) it
+   reduces to raw DC; b = 0 with a > 0 preserves the DC ranking. The value term
+   is antisymmetric, so a missing feature is d = 0 (no fabricated info).
+   `with_value=False` freezes b = 0 (the calibration-only placebo): if it
+   matches the full stack out of sample, any gain came from recalibration, not
+   value. Degenerate input falls back to the identity stack (fallback=True).
 """
 
 from __future__ import annotations
@@ -50,8 +37,8 @@ import polars as pl
 from scipy.optimize import minimize
 
 TOP_N = 18
-ACTIVE_DAYS = 540  # ~1.5y: TM updates active players ~2x/year; stale = inactive
-MIN_PLAYERS = 15  # fewer active valued players than this -> coverage too thin
+ACTIVE_DAYS = 540  # ~1.5y staleness window
+MIN_PLAYERS = 15  # min active valued players for coverage
 MIN_TRAIN = 50
 _P_FLOOR = 1e-12
 
@@ -72,13 +59,11 @@ def squad_log_values(
 ) -> pl.DataFrame:
     """Approximate log squad market value for each (team, date) query.
 
-    `link` carries (team, player_id), `valuations` carries
-    (player_id, date, market_value_in_eur) with `date` a pl.Date, `queries`
-    carries (team, date). Returns one row per query with n_active (players
-    whose last valuation on/before the query date falls within
-    `active_days` of it) and log_value = ln(sum of top_n active values),
-    null when n_active < min_players. Only valuations dated on/before each
-    query date can influence the result (backward as-of join).
+    `link` carries (team, player_id), `valuations` (player_id, date as pl.Date,
+    market_value_in_eur), `queries` (team, date). One row per query with
+    n_active (players whose last valuation on/before the date is within
+    `active_days`) and log_value = ln(sum of top_n active values), null when
+    n_active < min_players. Backward as-of join, so leak-free.
     """
     queries = queries.unique(subset=["team", "date"])
     vals = valuations.select("player_id", "date", "market_value_in_eur").sort(
@@ -94,8 +79,7 @@ def squad_log_values(
             strategy="backward",
             suffix="_val",
             coalesce=False,
-            # both sides are explicitly sorted by (player_id, date) above;
-            # polars cannot verify group-wise sortedness and would warn
+            # both sides sorted by (player_id, date); polars can't verify and would warn
             check_sortedness=False,
         )
         .filter(
@@ -139,7 +123,7 @@ class ValueStack:
         self, dc_probs: tuple[float, float, float], log_value_diff: float
     ) -> tuple[float, float, float]:
         """Stacked (pH, pD, pA). Pass log_value_diff=0.0 when the value
-        feature is unavailable for either team (zero contribution)."""
+        feature is unavailable (zero contribution)."""
         p = np.clip(np.asarray(dc_probs, dtype=np.float64), _P_FLOOR, 1.0)
         z = self.dc_weight * np.log(p)
         z[0] += self.value_coef * log_value_diff
@@ -179,8 +163,7 @@ def fit_value_stack(
 ) -> ValueStack:
     """Maximum-likelihood fit of the 3-parameter stack (2 with
     with_value=False, the calibration-only placebo). Returns the identity
-    fallback (= raw Dixon-Coles) on degenerate input or failed optimization
-    rather than raising — a backtest should degrade to DC, not crash.
+    fallback on degenerate input or failed optimization rather than raising.
     """
     p = np.clip(np.asarray(dc_probs, dtype=np.float64), _P_FLOOR, 1.0)
     d = np.asarray(log_value_diff, dtype=np.float64)

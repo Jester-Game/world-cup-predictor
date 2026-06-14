@@ -1,9 +1,4 @@
-"""Operations log: append-only JSONL record of what the system actually did.
-
-Every pipeline step and server action writes one event here. The dashboard
-tails it so the internal process is visible, not narrated. Events are facts
-about executed actions — never predictions, never editorial.
-"""
+"""Operations log: append-only JSONL record of executed actions."""
 
 import datetime as dt
 import json

@@ -1,10 +1,7 @@
 """Exploratory Monte Carlo -> JSON on stdout. NEVER writes predictions/.
 
-Run as a clean subprocess (the server calls it this way) so the heavy model
-fit and simulation happen in a fresh interpreter rooted at the repo, immune
-to whatever directory or thread state the caller happens to be in. The
-committed forecast record comes only from run_predictions.py; this is for
-on-demand "what does it think right now" exploration, clearly labelled.
+Run as a clean subprocess (the server calls it this way) for on-demand
+exploration; the committed record comes only from run_predictions.py.
 
 Usage: python scripts/exploratory_sim.py <sims>
 """

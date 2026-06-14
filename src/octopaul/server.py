@@ -1,7 +1,4 @@
-"""octopaul local server: the interactive dashboard backend.
-
-Stdlib http.server bound to 127.0.0.1 only. Serves the dashboard page plus
-JSON endpoints the page's vanilla JS calls:
+"""octopaul local dashboard backend (stdlib http.server, 127.0.0.1 only).
 
   GET  /                   dashboard (rebuilt per request, dynamic panels on)
   GET  /api/live           ESPN scoreboard, live (cached 30s to be polite)
@@ -13,9 +10,6 @@ JSON endpoints the page's vanilla JS calls:
                            NOT written to predictions/ — the committed record
                            comes only from `octopaul predict` / `daily`
   GET  /api/log?n=50       tail of the operations log
-
-Every endpoint logs to the oplog, so the page's log panel shows the server's
-own actions too.
 """
 
 import importlib.util
@@ -111,14 +105,11 @@ def players_table(query: str = "") -> list[dict]:
 
 
 def run_exploratory_sim(sims: int) -> dict:
-    """Monte Carlo via a clean subprocess rooted at the repo. Deliberately NOT
-    written to predictions/ — exploratory numbers and the committed record must
-    never be confused. The subprocess (vs in-process import in a server thread)
-    avoids any caller-directory / interpreter-state fragility."""
+    """Exploratory Monte Carlo via subprocess; deliberately NOT written to predictions/."""
     import subprocess
 
     sims = max(500, min(int(sims), 50_000))
-    with _sim_lock:  # one heavy fit at a time
+    with _sim_lock:  # one fit at a time
         proc = subprocess.run(
             [sys.executable, str(PROJECT_ROOT / "scripts" / "exploratory_sim.py"), str(sims)],
             cwd=PROJECT_ROOT,
@@ -132,7 +123,7 @@ def run_exploratory_sim(sims: int) -> dict:
 
 
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, fmt, *args):  # quiet the default stderr spam
+    def log_message(self, fmt, *args):  # silence default logging
         pass
 
     def _json(self, payload, code: int = 200) -> None:

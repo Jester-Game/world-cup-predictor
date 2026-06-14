@@ -1,8 +1,6 @@
 """Capture one odds snapshot: exactly 2 API requests (h2h + outrights), no loops.
 
-Run sparingly — the free tier is 500 requests/month and each invocation spends
-2 of them. Prints requests remaining and the top championship favorites with
-proportionally de-vigged win probabilities (median across bookmakers).
+Run sparingly — the free tier is 500 requests/month and each call spends 2.
 """
 
 import numpy as np
