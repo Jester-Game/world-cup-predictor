@@ -1,12 +1,12 @@
 """Live results: martj42 refresh, ESPN same-day finals, and a merged view.
 
-All stdlib networking (urllib), all returning polars frames. Merge conventions:
+All stdlib networking via urllib, all returning polars frames. Merge conventions:
 - martj42 wins on conflict. An ESPN final whose unordered team pair already has
   a played martj42 row within +/-1 day is dropped, even on score disagreement.
 - Date matching tolerates +/-1 day: martj42 dates are venue-local, ESPN
   timestamps UTC, so late Americas kickoffs roll to the next UTC day.
 - An ESPN final matching a null-score fixture row inherits that row's date,
-  neutral, city, country (scores aligned to its home/away orientation). One
+  neutral, city, country, with scores aligned to its home/away orientation. One
   with no fixture row is appended neutral=True unless the home side is a host,
   flagged by a printed warning.
 """
@@ -47,7 +47,7 @@ def _download(url: str) -> bytes:
 
 
 def _csv_shape(text: str, name: str) -> tuple[list[str], int]:
-    """(header, data row count); raises unless every row matches the header width."""
+    """Header and data row count; raises unless every row matches the header width."""
     reader = csv.reader(io.StringIO(text))
     try:
         header = next(reader)
@@ -112,7 +112,7 @@ def refresh_martj42() -> dict[str, int]:
 def _parse_scoreboard(payload: dict, known_teams: set[str] | None) -> pl.DataFrame:
     """FINISHED matches from an ESPN scoreboard payload, in martj42 names.
 
-    A name not in `known_teams` is kept with a warning (None skips the check).
+    A name not in `known_teams` is kept with a warning; None skips the check.
     Scheduled, live, or malformed events are skipped.
     """
     rows = []
@@ -153,9 +153,9 @@ def _parse_scoreboard(payload: dict, known_teams: set[str] | None) -> pl.DataFra
 
 
 def espn_today(dates: str | None = None) -> pl.DataFrame:
-    """FINISHED World Cup matches from ESPN's scoreboard (league fifa.world).
+    """FINISHED World Cup matches from ESPN's scoreboard, league fifa.world.
 
-    `dates` is an optional YYYYMMDD filter (default: ESPN's current window).
+    `dates` is an optional YYYYMMDD filter, defaulting to ESPN's current window.
     Dates are the event's UTC date, which can lead the martj42 venue-local date
     by one day for late Americas kickoffs.
     """

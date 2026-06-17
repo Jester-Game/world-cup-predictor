@@ -5,29 +5,29 @@ Every feature is computed strictly from pre-match information; no-leakage is
 unit-tested in tests/test_situational.py. Four hypotheses, each with a power
 caveat:
 
-1. dead-rubber / stakes (group_stakes_asymmetry) — highest power. For a group
-   MD3 match, each team's entering qualification state (secured / eliminated /
-   contending) is derived only from that group's MD1+2 results. Inert (0) off
+1. dead-rubber / stakes (group_stakes_asymmetry), highest power. For a group MD3
+   match, each team's entering qualification state of secured, eliminated or
+   contending is derived only from that group's MD1+2 results. Inert at 0 off
    MD3; a signed home-minus-away stakes asymmetry.
 
-2. fatigue (team_fatigue) — per-team club minutes over ~10 months pre-cutoff.
-   CAVEAT: Transfermarkt minute coverage is rich for European leagues and sparse
+2. fatigue (team_fatigue), per-team club minutes over ~10 months pre-cutoff.
+   Caveat: Transfermarkt minute coverage is rich for European leagues and sparse
    elsewhere, so non-European squads look falsely fresh. A coverage fraction is
    carried and exposed so the ablation can restrict or control for it.
 
-3. travel / rest (travel_rest) — straight-line distance from a team's previous
-   venue and rest days since. SCOPE: only WC2018 (Russia, ~3000 km spread) has
-   real variation; WC2022 (Qatar, ~35 km) has none.
+3. travel / rest (travel_rest), straight-line distance from a team's previous
+   venue and rest days since. Scope: only WC2018 in Russia, ~3000 km spread, has
+   real variation; WC2022 in Qatar, ~35 km, has none.
 
-4. attack/defence value split (squad_unit_log_values) — total squad value was
-   already NULL out of sample (scripts/ablate_value.py); here each squad's
+4. attack/defence value split (squad_unit_log_values). Total squad value was
+   already null out of sample, see scripts/ablate_value.py; here each squad's
    as-of value is split into attack (FW), defence (GK+DF) and midfield (MF),
    feeding attack/defence logs separately. Same backward leak-safe join as
    value_stack.squad_log_values.
 
-The stacking head (FeatureStack / fit_feature_stack) generalizes
+The stacking head, FeatureStack / fit_feature_stack, generalizes
 value_stack.ValueStack to an arbitrary feature vector. At zero feature
-coefficients (a=1) it reduces exactly to Dixon-Coles, so the frozen-coefficient
+coefficients with a=1 it reduces exactly to Dixon-Coles, so the frozen-coefficient
 placebo isolates calibration gains from real feature signal.
 """
 
@@ -62,7 +62,7 @@ _UNIT_OF_POSITION = {
     "Attack": "att",
 }
 
-# Host-city coordinates (decimal degrees) for the two backtested World Cups.
+# Host-city coordinates in decimal degrees for the two backtested World Cups.
 # Fixture properties known pre-kickoff, so leak-free. WC2022 venues all sit
 # within ~35 km of Doha, hence no travel power there.
 HOST_CITY_COORDS: dict[str, tuple[float, float]] = {
@@ -78,7 +78,7 @@ HOST_CITY_COORDS: dict[str, tuple[float, float]] = {
     "Kaliningrad": (54.7104, 20.4522),
     "Ekaterinburg": (56.8389, 60.6057),
     "Saransk": (54.1838, 45.1749),
-    # Qatar 2022 (all near Doha)
+    # Qatar 2022, all near Doha
     "Doha": (25.2854, 51.5310),
     "Lusail": (25.4209, 51.4912),
     "Al Khor": (25.6804, 51.4969),
@@ -88,7 +88,7 @@ HOST_CITY_COORDS: dict[str, tuple[float, float]] = {
 
 
 # ===========================================================================
-# 1. dead-rubber / stakes (group matchday 3)
+# 1. dead-rubber / stakes, group matchday 3
 # ===========================================================================
 
 
@@ -142,14 +142,14 @@ def _points(home_score: int, away_score: int) -> tuple[int, int]:
 
 
 def group_qual_states(played_two: pl.DataFrame) -> dict[str, str]:
-    """Each team's qualification state ENTERING matchday 3, from MD1+2 only.
+    """Each team's qualification state entering matchday 3, from MD1+2 only.
 
     `played_two` is one group's four MD1/MD2 matches (home_team, away_team,
     home_score, away_score); two of four teams advance. A team is:
 
-      - 'secured'     advances regardless of all MD3 results,
-      - 'eliminated'  cannot reach the top two,
-      - 'contending'  still in play.
+      - secured     advances regardless of all MD3 results,
+      - eliminated  cannot reach the top two,
+      - contending  still in play.
 
     Enumerates all 3^2 = 9 MD3 outcomes under a points-only ranking. Points-only
     is a conservative simplification: it ignores FIFA tiebreaks, but a team
@@ -172,7 +172,7 @@ def group_qual_states(played_two: pl.DataFrame) -> dict[str, str]:
         base[r["away_team"]] += pa
         played_pairs.add(frozenset({r["home_team"], r["away_team"]}))
 
-    # The two MD3 fixtures are the two team-pairs that have NOT yet met.
+    # The two MD3 fixtures are the two team-pairs that have not yet met.
     md3_pairs = [
         (teams[i], teams[j])
         for i in range(4)
@@ -187,7 +187,7 @@ def group_qual_states(played_two: pl.DataFrame) -> dict[str, str]:
     can_top2 = dict.fromkeys(teams, False)
     always_top2 = dict.fromkeys(teams, True)
     for o1 in (0, 1, 2):  # home/draw/away for fixture 1
-        for o2 in (0, 1, 2):
+        for o2 in (0, 1, 2):  # home/draw/away for fixture 2
             pts = dict(base)
             for (a, b), o in zip(md3_pairs, (o1, o2)):
                 if o == 0:
@@ -200,7 +200,7 @@ def group_qual_states(played_two: pl.DataFrame) -> dict[str, str]:
             ranked = sorted(teams, key=lambda t: pts[t], reverse=True)
             cutoff_pts = pts[ranked[1]]  # 2nd-place threshold
             # top-two iff fewer than two teams strictly above. Boundary ties
-            # count as optimistic (can_top2) and not-guaranteed (always_top2) —
+            # count as optimistic for can_top2 and not-guaranteed for always_top2,
             # the correct points-only reading of a still-open race.
             n_strictly_above = {t: sum(pts[u] > pts[t] for u in teams) for t in teams}
             for t in teams:
@@ -222,7 +222,7 @@ def group_qual_states(played_two: pl.DataFrame) -> dict[str, str]:
     return states
 
 
-# own-stakes encoding: contending must perform (high); secured/eliminated low
+# own-stakes encoding: contending high, secured/eliminated low
 _STAKE_VALUE = {"secured": 0.0, "eliminated": 0.0, "contending": 1.0}
 
 
@@ -233,10 +233,10 @@ def group_stakes_asymmetry(
 
     `wc` is one World Cup's 64 date-sorted matches (home_team, away_team,
     home_score, away_score); the first `n_group_matches` are the group stage.
-    Returns every match with is_md3 (bool), home_state / away_state (str or
-    null), and stakes_asym = stake(home) - stake(away), where stake(contending)=1
-    and stake(secured)=stake(eliminated)=0. The feature is 0 off MD3, so a stack
-    only adjusts MD3 fixtures. Positive favours home. Only MD1/2 results feed the
+    Returns every match with is_md3, home_state and away_state, and
+    stakes_asym = stake(home) - stake(away), where stake(contending)=1 and
+    stake(secured)=stake(eliminated)=0. The feature is 0 off MD3, so a stack only
+    adjusts MD3 fixtures. Positive favours home. Only MD1/2 results feed the
     states, so pre-match.
     """
     wc = wc.sort("date", maintain_order=True)
@@ -290,7 +290,7 @@ def group_stakes_asymmetry(
 
 
 # ===========================================================================
-# 2. fatigue (club minutes before the cutoff, with coverage)
+# 2. fatigue, club minutes before the cutoff, with coverage
 # ===========================================================================
 
 
@@ -314,13 +314,14 @@ def team_fatigue(
     the cutoff, sums each one's club minutes in (cutoff - window_days, cutoff],
     and reports:
 
-      mean_minutes   mean per-player minute sum (0 if no logged minutes),
-      coverage       fraction of the top-N set with ANY logged minute (the
-                     confounder control: low coverage = missing data, not rest),
+      mean_minutes   mean per-player minute sum, 0 if no logged minutes,
+      coverage       fraction of the top-N set with any logged minute, the
+                     confounder control where low coverage is missing data,
+                     not rest,
       n_active       size of the top-N active set.
 
-    Reads only appearances on/before the cutoff (pre-match). One row per team
-    (mean_minutes / coverage null when n_active is 0).
+    Reads only pre-match appearances on/before the cutoff. One row per team, with
+    mean_minutes and coverage null when n_active is 0.
     """
     win_start = cutoff - dt.timedelta(days=window_days)
 
@@ -351,7 +352,7 @@ def team_fatigue(
         .head(top_n)
     )
 
-    # club minutes per player in the window (<= cutoff)
+    # club minutes per player in the window, on/before cutoff
     mins = (
         appearances.select("player_id", "date", "minutes_played")
         .filter((pl.col("date") > win_start) & (pl.col("date") <= cutoff))
@@ -402,13 +403,13 @@ def travel_rest(
 
     `wc` carries date-sorted rows with home_team, away_team, city. For each
     team's match, looks at its immediately preceding match and computes the
-    straight-line venue distance (km) and rest days. A team's first match has no
-    predecessor: distance and rest are null (inert downstream).
+    straight-line venue distance in km and rest days. A team's first match has no
+    predecessor: distance and rest are null, inert downstream.
 
-    Returns every match with travel_diff = (away_travel_km - home_travel_km) and
-    rest_diff = (home_rest_days - away_rest_days), both signed so positive
-    favours home; 0 when a side's value is unavailable (no fabricated info).
-    Venue coordinates are fixture properties, so leak-free. NOTE: only WC2018 has
+    Returns every match with travel_diff = away_travel_km - home_travel_km and
+    rest_diff = home_rest_days - away_rest_days, both signed so positive favours
+    home; 0 when a side's value is unavailable, no fabricated info. Venue
+    coordinates are fixture properties, so leak-free. Note: only WC2018 has
     spread-out venues; WC2022 distances are tiny and near-constant.
     """
     wc = wc.sort("date", maintain_order=True)
@@ -460,21 +461,20 @@ def travel_rest(
                 "rest_diff": float(rest_diff),
             }
         )
-        # record this match AFTER using prior history
+        # record this match after using prior history
         for side in ("home_team", "away_team"):
             history[r[side]].append((d, city))
     return pl.DataFrame(rows)
 
 
 # ===========================================================================
-# 4. attack / defence value split (as-of, leakage-safe)
+# 4. attack / defence value split, as-of and leakage-safe
 # ===========================================================================
 
 
 def player_units(players: pl.DataFrame) -> pl.DataFrame:
-    """Map each player to a positional unit: 'def' (GK+DF), 'mid' (MF), 'att'
-    (FW). `players` carries (player_id, position); unknown positions are
-    dropped."""
+    """Map each player to a positional unit: def is GK+DF, mid is MF, att is FW.
+    `players` carries (player_id, position); unknown positions are dropped."""
     return (
         players.select("player_id", "position")
         .with_columns(
@@ -497,11 +497,11 @@ def squad_unit_log_values(
 ) -> pl.DataFrame:
     """Per (team, date) log value of each positional unit, as-of the query date.
 
-    Same backward as-of valuation join as value_stack.squad_log_values (last
-    valuation on/before the date, kept if within `active_days`), but aggregated
-    PER UNIT: top-N active values per unit, ln(sum), null when the unit has fewer
+    Same backward as-of valuation join as value_stack.squad_log_values, the last
+    valuation on/before the date kept if within `active_days`, but aggregated
+    per unit: top-N active values per unit, ln(sum), null when the unit has fewer
     than `min_players`. `units` carries (player_id, unit); post-query valuations
-    are invisible (no leakage). One row per query with att/def/mid_log_value and
+    are invisible, so no leakage. One row per query with att/def/mid_log_value and
     the matching n_* counts.
     """
     queries = queries.unique(subset=["team", "date"])
@@ -537,7 +537,7 @@ def squad_unit_log_values(
     for unit in ("att", "def", "mid"):
         ncol = f"n_{unit}"
         vcol = f"value_eur_{unit}"
-        # pivot names columns "n_<unit>" / "value_eur_<unit>"
+        # pivot names columns n_<unit> and value_eur_<unit>
         if ncol not in out.columns:
             out = out.with_columns(pl.lit(None, dtype=pl.UInt32).alias(ncol))
         if vcol not in out.columns:
@@ -578,8 +578,8 @@ class FeatureStack:
 
     Each feature supplies (home, away) logit contributions: (+f, -f) for an
     antisymmetric signed quantity, (f_home, f_away) for an own-side pair, with a
-    shared learned coefficient. At beta = 0, a = 1 it reduces to raw Dixon-Coles
-    (verified in tests/test_situational.py).
+    shared learned coefficient. At beta = 0, a = 1 it reduces to raw Dixon-Coles,
+    verified in tests/test_situational.py.
     """
 
     dc_weight: float  # a
@@ -599,7 +599,7 @@ class FeatureStack:
     ) -> tuple[float, float, float]:
         """Stacked (pH, pD, pA). `feat_home_away` is shape (k, 2): per feature,
         its (home, away) logit contributions. Pass zeros when a feature is
-        unavailable (no fabricated info)."""
+        unavailable, no fabricated info."""
         p = np.clip(np.asarray(dc_probs, dtype=np.float64), _P_FLOOR, 1.0)
         z = self.dc_weight * np.log(p)
         f = np.asarray(feat_home_away, dtype=np.float64).reshape(-1, 2)
@@ -734,8 +734,8 @@ def fit_feature_stack(
 
 
 def minimize_lbfgsb(nll_grad, theta0):
-    """Scipy L-BFGS-B wrapper returning a plain dict (a single, stubbable
-    optimization entry point)."""
+    """Scipy L-BFGS-B wrapper returning a plain dict. A single, stubbable
+    optimization entry point."""
     from scipy.optimize import minimize
 
     res = minimize(nll_grad, theta0, jac=True, method="L-BFGS-B")

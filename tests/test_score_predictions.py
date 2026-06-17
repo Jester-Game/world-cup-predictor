@@ -1,4 +1,4 @@
-"""scripts/score_predictions.py ledger mechanics — synthetic, no network/API.
+"""scripts/score_predictions.py ledger mechanics, synthetic, no network/API.
 
 Covers append_rows idempotency on the (prediction_ts, date, home, away) key,
 the load/write round-trip, final_for orientation alignment, and market_probs

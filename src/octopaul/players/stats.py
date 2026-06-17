@@ -1,8 +1,8 @@
-"""Compile per-player stat tables for the 2026 squads (M1 inputs).
+"""Compile per-player stat tables for the 2026 squads, the M1 inputs.
 
-Joins resolved Transfermarkt ids against the local archive (values, appearances,
-injuries); missing data is null, never fabricated. Recency windows are relative
-to tournament start, not "now", so reruns are reproducible.
+Joins resolved Transfermarkt ids against the local archive of values,
+appearances and injuries; missing data is null, never fabricated. Recency
+windows are relative to tournament start, not today, so reruns are reproducible.
 """
 
 import datetime as dt
@@ -41,7 +41,7 @@ def _latest_value(ids: pl.Series) -> pl.DataFrame:
 
 
 def _salimt_value_fallback(ids: pl.Series) -> pl.DataFrame:
-    """Stale datalake fallback for players the archive doesn't value (staleness exposed via value_source/value_date)."""
+    """Stale datalake fallback for players the archive doesn't value; staleness exposed via value_source/value_date."""
     return (
         tm.latest_market_values()
         .filter(pl.col("player_id").is_in(ids.to_list()) & (pl.col("value") > 0))

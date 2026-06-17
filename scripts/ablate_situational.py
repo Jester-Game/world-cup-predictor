@@ -10,7 +10,7 @@ outcome rules as scripts/backtest.py:
     * travel     travel-distance + rest-day differences
     * valuesplit attack-unit and defence-unit log-value differences
     * combined   all of the above in one stack
-- *_placebo    the matching stack with feature coefficients frozen at 0 —
+- *_placebo    the matching stack with feature coefficients frozen at 0,
                separates real signal from recalibration.
 - uniform      (1/3, 1/3, 1/3), added by the harness.
 
@@ -517,13 +517,13 @@ def run_tournament(
     md3 = stakes_tbl.filter(pl.col("is_md3"))
     n_md3_var = md3.filter(pl.col("stakes_asym") != 0.0).height
     print(
-        f"\n--- {name}: stakes feature — {md3.height} MD3 matches, "
+        f"\n--- {name}: stakes feature, {md3.height} MD3 matches, "
         f"{n_md3_var} with nonzero stakes asymmetry ---"
     )
     n_travel_var = travel_tbl.filter(pl.col("travel_diff").abs() > 1.0).height
     max_travel = travel_tbl["travel_diff"].abs().max()
     print(
-        f"--- {name}: travel feature — {n_travel_var}/64 matches with >1 km "
+        f"--- {name}: travel feature, {n_travel_var}/64 matches with >1 km "
         f"travel difference, max |travel_diff| = {max_travel:.0f} km ---"
     )
 
@@ -538,7 +538,7 @@ def run_tournament(
         train_rows_full = pl.concat([train_rows, md3_rows])
     else:
         train_rows_full = train_rows
-        print("  (no prior 32-team World Cup before cutoff — stakes coef = 0)")
+        print("  (no prior 32-team World Cup before cutoff, stakes coef = 0)")
 
     # B1: backtest baseline DC, fitted through the real cutoff.
     train = playable.filter(pl.col("date") <= cutoff)

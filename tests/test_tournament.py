@@ -1,4 +1,4 @@
-"""Tournament structure tests — the highest-stakes correctness module.
+"""Tournament structure tests, the highest-stakes correctness module.
 
 Covers: schedule ground-truth assertions, FIFA tiebreaker unit cases (incl.
 3-way head-to-head), the full C(12,8)=495 third-place allocation space on both

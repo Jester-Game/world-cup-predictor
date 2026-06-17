@@ -263,7 +263,7 @@ def test_prematch_elo_no_future_leakage():
 
 def test_prematch_elo_monotonic_history_consistency():
     """Pre-match rating of a team in match k must equal the rating implied by
-    folding in only matches 0..k-1 — i.e. it advances exactly one game's update
+    folding in only matches 0..k-1, i.e. it advances exactly one game's update
     between a team's consecutive appearances, never using later games."""
     out = stream_prematch_elo(_leak_frame()).sort("date")
     rows = out.select("home_team", "away_team", "elo_home_pre", "elo_away_pre").rows(named=True)

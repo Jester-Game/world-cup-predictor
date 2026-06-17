@@ -199,7 +199,7 @@ def test_fits_fall_back_to_identity_on_tiny_or_single_class():
 
 def test_no_leakage_future_outcome_cannot_change_fitted_temperature():
     """The fit sees only the rows it is given. Appending a (poisoned) future
-    row changes the fit; withholding it — as a leak-free backtest must — leaves
+    row changes the fit; withholding it, as a leak-free backtest must, leaves
     the past-only parameter untouched. This pins down that the parameter is a
     pure function of the supplied (past) data, so a future label cannot leak in
     unless the caller wrongly feeds it."""
@@ -255,8 +255,8 @@ def test_no_leakage_future_outcome_cannot_change_fitted_shrinkage():
 
 
 def test_temperature_recovers_planted_overconfidence():
-    """Synthesize overconfident probabilities — outcomes drawn from a softer
-    'truth', predictions an over-sharpened version of it — and confirm the fit
+    """Synthesize overconfident probabilities, outcomes drawn from a softer
+    'truth', predictions an over-sharpened version of it, and confirm the fit
     recovers T > 1 (softening), the overconfidence verdict the ledger expects.
     """
     rng = np.random.default_rng(0)

@@ -3,24 +3,24 @@
 Two kinds of parameters, two data sources, both held strictly out-of-sample
 relative to the backtest fold being scored:
 
-DISPERSION phi  (overdispersion knob, used by E1+):
+Dispersion phi, the overdispersion knob used by E1+:
     Estimated from results.csv team-match goal counts with date <= cutoff, so it
-    is learned on the SAME training window the DC base rates use -- nothing from
-    the held-out tournament leaks in. Two estimators that must roughly agree:
+    is learned on the same training window the DC base rates use; nothing from the
+    held-out tournament leaks in. Two estimators that must roughly agree:
       (a) method of moments: var/mean = 1 + lambda/phi  =>  phi = lambda / (v/m - 1)
-      (b) NegBinomial MLE on the marginal goal counts (the value actually used).
+      (b) NegBinomial MLE on the marginal goal counts, the value actually used.
     Wolfram-verified that mixing Poisson(lambda*eta) over eta ~ Gamma(phi, 1/phi)
     yields a NegBinomial with var/mean = 1 + lambda/phi, so phi here is exactly the
     frailty shape the simulator draws from.
 
-STATE MULTIPLIERS g(d)  (game-state knob, used by E2 only -- an ablation rung):
-    Estimated from StatsBomb event data. StatsBomb covers ONLY WC2018 + WC2022, so
-    the cross-tournament leak guard is mandatory: to score the wc2018 fold we
-    calibrate g(d) on WC2022 SB data only, and vice-versa. g(d) = (xG-rate while in
-    diff-bucket d) / (xG-rate while level), per the design. NOTE: on this data the
-    headline "leaders suppress" sign is reversed (leaders score faster per minute,
-    largely a match-time confound) -- the harness, not this module, decides whether
-    E2 helps.
+State multipliers g(d), the game-state knob used by E2 only as an ablation rung:
+    Estimated from StatsBomb event data. StatsBomb covers only WC2018 and WC2022,
+    so the cross-tournament leak guard is mandatory: to score the wc2018 fold we
+    calibrate g(d) on WC2022 SB data only, and vice-versa. g(d) is the xG-rate
+    while in diff-bucket d over the xG-rate while level, per the design. Note: on
+    this data the headline leaders-suppress sign is reversed, leaders score faster
+    per minute, largely a match-time confound, so the harness, not this module,
+    decides whether E2 helps.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from scipy.special import gammaln
 from octopaul.ingest import results as results_mod
 from octopaul.ingest import statsbomb as sb
 
-# Goal-difference buckets, in fixed order. Index 2 == level (the g==1 anchor).
+# Goal-difference buckets, in fixed order. Index 2 is level, the g==1 anchor.
 DIFF_BUCKETS = ("trail2", "trail1", "level", "lead1", "lead2")
 LEVEL_BUCKET = 2
 TRAIN_START = dt.date(2015, 1, 1)
@@ -72,8 +72,8 @@ def _team_match_goals(through: dt.date, results: pl.DataFrame | None = None) -> 
 
 
 def _negbin_nll(phi: float, goals: np.ndarray, mean: float) -> float:
-    """NLL of NegBinomial with shape phi and the given marginal mean (lambda fixed
-    to the sample mean). Parameterized so var/mean = 1 + mean/phi, matching the
+    """NLL of NegBinomial with shape phi and the given marginal mean, lambda fixed
+    to the sample mean. Parameterized so var/mean = 1 + mean/phi, matching the
     Gamma(phi, 1/phi) frailty. p = phi / (phi + mean)."""
     if phi <= 0:
         return np.inf
@@ -91,7 +91,7 @@ def _negbin_nll(phi: float, goals: np.ndarray, mean: float) -> float:
 
 @dataclass(frozen=True)
 class DispersionFit:
-    phi: float          # MLE shape (the value the simulator uses)
+    phi: float          # MLE shape, the value the simulator uses
     phi_moment: float   # method-of-moments sanity bound
     mean: float
     var_over_mean: float
@@ -109,10 +109,10 @@ def fit_dispersion(
     var = float(goals.var(ddof=1))
     vom = var / mean
 
-    # Moment estimate (sanity bound): var/mean = 1 + mean/phi.
+    # Moment estimate, sanity bound: var/mean = 1 + mean/phi.
     phi_moment = float(mean / (vom - 1.0)) if vom > 1.0 else float("inf")
 
-    # MLE over phi (bounded; large upper bound ~ Poisson limit).
+    # MLE over phi, bounded; large upper bound is the Poisson limit.
     res = minimize_scalar(
         _negbin_nll,
         args=(goals, mean),
@@ -174,9 +174,9 @@ class StateFit:
 def fit_state_multipliers(seasons: tuple[str, ...]) -> StateFit:
     """Calibrate g(d) = rate(bucket)/rate(level) from StatsBomb events.
 
-    `seasons` selects which StatsBomb season(s) feed the fit -- the caller passes
-    the OPPOSITE tournament from the fold being scored (cross-tournament leak
-    guard). Rate is xG per team-minute spent in that scoreline bucket.
+    `seasons` selects which StatsBomb seasons feed the fit. The caller passes the
+    opposite tournament from the fold being scored, the cross-tournament leak
+    guard. Rate is xG per team-minute spent in that scoreline bucket.
     """
     matches = sb.load_matches(seasons=seasons)
     xg = np.zeros(len(DIFF_BUCKETS))
@@ -193,7 +193,7 @@ def fit_state_multipliers(seasons: tuple[str, ...]) -> StateFit:
         )
         segs = _scoreline_segments(goal_events, home, end_min)
 
-        # Minutes-in-state, both teams (away sees the negated diff).
+        # Minutes-in-state, both teams; away sees the negated diff.
         for s, e_, hd in segs:
             dur = max(0.0, e_ - s)
             minutes[diff_bucket(hd)] += dur

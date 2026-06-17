@@ -1,10 +1,10 @@
 """Entity resolution: FIFA squad players -> Transfermarkt player_ids.
 
-Conservative staged matching (no match beats a wrong match):
+Conservative staged matching, where no match beats a wrong match:
   1.  exact normalized name + exact DOB
-  1b. exact token-SORTED name + exact DOB (family-name-first vs given-name-first)
-  2s. same DOB + token containment ("Bremer" <-> "Gleison Bremer")
-  2.  same DOB + fuzzy token-sorted name (ratio >= 0.85, unique best);
+  1b. exact token-sorted name + exact DOB, for family-name-first vs given-first
+  2s. same DOB + token containment, e.g. Bremer inside Gleison Bremer
+  2.  same DOB + fuzzy token-sorted name, ratio >= 0.85 and unique best;
       the 0.70-0.85 band goes to review.csv, never auto-claimed
   3.  unique exact name where DOB is missing on the TM side
 Everything else lands in unmatched.csv.
@@ -77,7 +77,7 @@ def _candidates() -> pl.DataFrame:
 
 
 def resolve() -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
-    """Returns (matched, unmatched, review). review = same-DOB fuzzy candidates needing a human eye."""
+    """Returns (matched, unmatched, review). review is the same-DOB fuzzy candidates needing a human eye."""
     sq = squads_mod.load_squads().with_columns(
         pl.col("player").map_elements(normalize, return_dtype=pl.Utf8).alias("norm_name")
     ).with_columns(
@@ -110,7 +110,7 @@ def resolve() -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
 
     for r in sq.iter_rows(named=True):
         dob = r["date_of_birth"]
-        # Stage 1 / 1b: exact name (then token-sorted) + DOB
+        # Stage 1 / 1b: exact name, then token-sorted, + DOB
         exact = [c for c in by_norm.get(r["norm_name"], []) if c["dob"] == dob and dob]
         if exact:
             _claim(r, exact[0], "1", 1.0)

@@ -1,4 +1,4 @@
-"""octopaul CLI — every routine operation as one command, no assistant required.
+"""octopaul CLI, every routine operation as one command, no assistant required.
 
 Commands:
   update    refresh martj42 CSVs in the data room (validated, .bak kept)
@@ -12,6 +12,13 @@ Commands:
   scout     LLM intelligence officer: web-search injury/lineup news for a team
   dashboard build dashboard/index.html from the latest artifacts and open it
   serve     run the local interactive dashboard server (http://127.0.0.1:8765)
+  keys      report which optional API keys are configured, never the values
+  sim       exploratory in-memory Monte Carlo, NOT the committed forecast
+
+Optional API keys are bring your own. Core forecasting needs none. For the two
+features that do, copy .env.example to .env and fill in the keys you want:
+  GROQ_API_KEY        scout web search, free key at console.groq.com
+  THE_ODDS_API_KEY    sheet market odds, free key at the-odds-api.com
 
 Run via: uv run octopaul <command>
 """
@@ -22,7 +29,7 @@ import sys
 
 import polars as pl
 
-from octopaul.config import PREDICTIONS, PROJECT_ROOT
+from octopaul.config import KEY_HINTS, PREDICTIONS, PROJECT_ROOT, get_key
 
 
 def _script(name: str, *args: str) -> int:
@@ -61,7 +68,7 @@ def cmd_live() -> int:
 def cmd_show() -> int:
     pred_metas = sorted(PREDICTIONS.glob("*/meta.json"))
     if not pred_metas:
-        print("no predictions yet — run: uv run octopaul predict")
+        print("no predictions yet, run: uv run octopaul predict")
         return 1
     pred_dir = pred_metas[-1].parent
     print(f"latest predictions: {pred_dir.name}\n")
@@ -95,7 +102,7 @@ def cmd_scout(team: str) -> int:
     if not out["records"]:
         print("no availability information found")
     for r in out["records"]:
-        print(f"  [{r.get('status', '?'):<9}] {r.get('player', '?')} — {r.get('detail', '')}")
+        print(f"  [{r.get('status', '?'):<9}] {r.get('player', '?')}: {r.get('detail', '')}")
     print("\n--- raw report (audit) ---")
     print(out["report"][:1500])
     return 0
@@ -115,7 +122,51 @@ def cmd_daily(sims: int) -> int:
         if rc != 0:
             print(f"daily stopped: step '{name}' failed with exit {rc}")
             return rc
-    print("\ndaily complete — remember to commit predictions/ for the timestamp")
+    print("\ndaily complete, remember to commit predictions/ for the timestamp")
+    return 0
+
+
+def cmd_keys() -> int:
+    # Report presence only, never the value.
+    print("optional API keys (core forecasting needs none):\n")
+    for name, hint in KEY_HINTS.items():
+        present = get_key(name) is not None
+        if present:
+            print(f"  {name:<20} present")
+        else:
+            print(f"  {name:<20} absent   get one at {hint}")
+    print("\nto configure, copy .env.example to .env and fill in the keys you want")
+    return 0
+
+
+def cmd_sim(sims: int, seed: int) -> int:
+    import json
+
+    # seed passed through to the sim.
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(PROJECT_ROOT / "scripts" / "exploratory_sim.py"),
+            str(sims),
+            str(seed),
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stderr)
+        return proc.returncode
+    out = json.loads(proc.stdout)
+    print("exploratory Monte Carlo, NOT the committed forecast")
+    print(f"sims={out['sims']}  seed={out['seed']}  data cutoff={out['data_cutoff']}\n")
+    print(f"  {'team':<22}{'champion %':>12}{'reach R32 %':>14}")
+    print(f"  {'-' * 20:<22}{'-' * 10:>12}{'-' * 11:>14}")
+    for row in out["top"]:
+        team = row.get("team", "?")
+        champ = row.get("p_champion", 0.0)
+        r32 = row.get("p_advance_r32", 0.0)
+        print(f"  {team:<22}{champ * 100:>11.1f}%{r32 * 100:>13.1f}%")
     return 0
 
 
@@ -142,6 +193,10 @@ def main() -> None:
     sub.add_parser("dashboard")
     p_serve = sub.add_parser("serve")
     p_serve.add_argument("--port", type=int, default=8765)
+    sub.add_parser("keys")
+    p_sim = sub.add_parser("sim")
+    p_sim.add_argument("--sims", type=int, default=5000)
+    p_sim.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
     dispatch = {
@@ -158,6 +213,8 @@ def main() -> None:
         "scout": lambda: cmd_scout(args.team),
         "dashboard": lambda: (_script("build_dashboard.py") or subprocess.call(["open", str(PROJECT_ROOT / "dashboard" / "index.html")])),
         "serve": lambda: __import__("octopaul.server", fromlist=["main"]).main(args.port),
+        "keys": lambda: cmd_keys(),
+        "sim": lambda: cmd_sim(args.sims, args.seed),
     }
     from octopaul.oplog import log_event
 

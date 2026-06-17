@@ -1,41 +1,39 @@
-"""Attack/defence Poisson ratings fit on EITHER real goals OR expected goals (xG).
+"""Attack/defence Poisson ratings fit on either real goals or expected goals (xG).
 
-This module exists for one experiment: does fitting team strength on xG predict
-match outcomes better, out of sample, than fitting on goals? It is deliberately
-*not* the production Dixon-Coles model in ``octopaul.models.dixon_coles`` -- that
-one is welded to ``results.csv`` (2015+ window, a 15-appearance team filter, and a
-time-decay tuned for a multi-year international schedule). None of that fits a
-128-match, two-tournament StatsBomb sample, and it cannot ingest a non-goal target.
+Exists for one experiment: does fitting team strength on xG predict match
+outcomes better, out of sample, than fitting on goals? This is deliberately not
+the production Dixon-Coles model in octopaul.models.dixon_coles, which is welded
+to results.csv with a 2015+ window, a 15-appearance team filter, and a time-decay
+tuned for a multi-year international schedule. None of that fits a 128-match,
+two-tournament StatsBomb sample, and it cannot ingest a non-goal target.
 
-So this is a small, self-contained, *goals-only* reduction of Dixon-Coles
-(``rho = 0`` -> two conditionally independent Poissons, no low-score tau
-correction). The ONLY difference between the goals model and the xG model is the
-per-match target fed to :func:`fit`: integer goals vs. continuous summed xG. The
-optimiser, parameterisation, and outcome head are byte-for-byte identical, which
-is what makes the comparison fair.
+So this is a small, self-contained, goals-only reduction of Dixon-Coles. rho = 0
+gives two conditionally independent Poissons with no low-score tau correction.
+The only difference between the goals model and the xG model is the per-match
+target fed to fit: integer goals vs continuous summed xG. The optimiser,
+parameterisation, and outcome head are identical, which makes the comparison fair.
 
-xG DATA PROVENANCE -- READ THIS. StatsBomb open-data only covers WC 2018 and WC
-2022 (128 matches, 40 distinct teams). That is the *entire* universe of matches we
-have any xG for; this experiment cannot and does not touch the 2026 predictions.
-The sample is tiny by xG standards (club studies use thousands of matches), so the
-companion ablation script reports effect size + paired s.e. + n and is explicit
-about whether the sample can detect a difference at all.
+xG data provenance. StatsBomb open-data only covers WC 2018 and WC 2022, 128
+matches over 40 distinct teams. That is the entire universe of matches we have any
+xG for, and this experiment never touches the 2026 predictions. The sample is tiny
+by xG standards, so the companion ablation script reports effect size, paired s.e.
+and n, and is explicit about whether the sample can detect a difference at all.
 
-Model (home team i, away team j, h = 1 unless neutral)::
+Model, home team i, away team j, h = 1 unless neutral:
 
     lambda_home = exp(mu + att_i - def_j + home_adv * h)
     lambda_away = exp(mu + att_j - def_i)
 
-Continuous targets (xG) are scored with the Poisson *density* generalised to
+Continuous xG targets are scored with the Poisson density generalised to
 non-integer counts: log f = t * log(lambda) - lambda - lgamma(t + 1). The
 lgamma(t+1) term does not depend on the parameters, so it drops out of the
-gradient and cannot affect the fitted ratings -- it only shifts the reported nll.
+gradient and cannot affect the fitted ratings; it only shifts the reported nll.
 For integer goals this is exactly the usual Poisson nll, so the goals path is an
 unmodified Poisson MLE.
 
 Identifiability matches dixon_coles: the last team's att (resp. def) is minus the
 sum of the rest, so mean(att) = mean(def) = 0. Sign convention also matches: def
-enters lambda with a MINUS sign, higher def = better defence.
+enters lambda with a minus sign, higher def is a better defence.
 """
 
 from __future__ import annotations
@@ -61,10 +59,10 @@ _LAM_FLOOR = 1e-6
 
 
 def match_xg(match_id: int) -> dict[str, float]:
-    """Sum ``shot.statsbomb_xg`` over Shot events, per team, for one match.
+    """Sum shot.statsbomb_xg over Shot events, per team, for one match.
 
-    Returns a ``{team_name: total_xg}`` dict. A team that took no shots maps to
-    0.0. This is the *only* xG signal we extract from StatsBomb.
+    Returns a {team_name: total_xg} dict. A team that took no shots maps to 0.0.
+    This is the only xG signal we extract from StatsBomb.
     """
     totals: dict[str, float] = defaultdict(float)
     for e in sb.events(match_id):
@@ -81,13 +79,13 @@ def build_match_table(seasons: tuple[str, ...] = sb.MODERN_SEASONS) -> pl.DataFr
     Columns: match_id, season, date, stage, home_team, away_team, neutral,
     home_goals, away_goals, home_xg, away_xg, outcome_idx.
 
-    ``neutral`` is True for every match: World Cup games are played at neutral
-    venues except for the host, but StatsBomb's home/away labels are nominal
-    (toss-based) for neutral fixtures, so treating all as neutral keeps the goals
+    neutral is True for every match. World Cup games are played at neutral venues
+    except for the host, but StatsBomb's home/away labels are nominal and
+    toss-based for neutral fixtures, so treating all as neutral keeps the goals
     and xG models on the same footing and avoids spuriously crediting a host
-    advantage that the fitter would otherwise absorb. ``outcome_idx`` is the
-    REAL-goal outcome (0 home / 1 draw / 2 away); a knockout decided on penalties
-    is a 120'-score draw in StatsBomb data, which is exactly the project's
+    advantage that the fitter would otherwise absorb. outcome_idx is the real-goal
+    outcome, 0 home / 1 draw / 2 away. A knockout decided on penalties is a
+    120'-score draw in StatsBomb data, which is exactly the project's
     shootout-counts-as-draw rule.
     """
     matches = sb.load_matches(seasons)
@@ -130,7 +128,7 @@ class PoissonRatings:
     deff: np.ndarray
     home_adv: float
     mu: float
-    target: str  # "goals" or "xg" -- provenance of the fitted ratings
+    target: str  # "goals" or "xg", provenance of the fitted ratings
     n_train: int
     nll: float = math.nan
     n_iter: int = 0
@@ -214,11 +212,11 @@ def _unpack(theta: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray, float, f
 
 
 def _nll_and_grad(theta, n, hi, ai, x, y, h, lgx, lgy):
-    """Poisson nll (with lgamma const for continuous targets) and its gradient.
+    """Poisson nll and its gradient, with lgamma const for continuous targets.
 
-    The lgamma(t+1) constants ``lgx``/``lgy`` do not depend on theta, so they are
+    The lgamma(t+1) constants lgx and lgy do not depend on theta, so they are
     omitted from the gradient; they are added back into the returned nll only so
-    the reported value is a true Poisson nll for continuous (xG) targets.
+    the reported value is a true Poisson nll for continuous xG targets.
     """
     att, deff, home_adv, mu = _unpack(theta, n)
     lam_h = np.exp(mu + att[hi] - deff[ai] + home_adv * h)
@@ -228,7 +226,7 @@ def _nll_and_grad(theta, n, hi, ai, x, y, h, lgx, lgy):
     nll = -ll.sum()
 
     # d(-ll)/d(lambda_h) routed through att/def/home/mu.
-    gh = x - lam_h  # d ll / d eta_h  (eta_h = log lambda_h)
+    gh = x - lam_h  # d ll / d eta_h, eta_h = log lambda_h
     ga = y - lam_a
     g_att = np.bincount(hi, gh, n) + np.bincount(ai, ga, n)
     g_def = -np.bincount(ai, gh, n) - np.bincount(hi, ga, n)
@@ -245,10 +243,10 @@ def _nll_and_grad(theta, n, hi, ai, x, y, h, lgx, lgy):
 def fit(matches: pl.DataFrame, target: str = "goals") -> PoissonRatings:
     """Fit attack/defence Poisson ratings on ``target`` ('goals' or 'xg').
 
-    ``matches`` is a frame with home_team/away_team/neutral and home_<target>/
-    away_<target> columns (see :func:`build_match_table`). Every team appearing in
-    the frame gets a rating; there is no minimum-appearance filter (the sample is
-    already tiny). Identical code path for goals and xG -- only the target column
+    matches is a frame with home_team/away_team/neutral and home_<target>/
+    away_<target> columns, see build_match_table. Every team appearing in the
+    frame gets a rating; there is no minimum-appearance filter since the sample is
+    already tiny. Identical code path for goals and xG, only the target column
     differs.
     """
     data = _prepare(matches, target)
@@ -263,8 +261,8 @@ def fit(matches: pl.DataFrame, target: str = "goals") -> PoissonRatings:
 
     theta0 = np.zeros(2 * n)
     # home_adv is identifiable only if some match is non-neutral; with an all-
-    # neutral WC sample the gradient w.r.t. it is exactly zero, so pin it to 0
-    # (and to its bounds) to keep the reported nll/iter honest.
+    # neutral WC sample the gradient w.r.t. it is exactly zero, so pin it and its
+    # bounds to 0 to keep the reported nll/iter honest.
     has_home = bool(h.any())
     theta0[-2] = 0.2 if has_home else 0.0
     theta0[-1] = math.log(max(float(np.mean(np.concatenate([x, y]))), 0.1))  # mu

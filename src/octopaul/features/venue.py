@@ -1,19 +1,20 @@
 """Venue environment features: altitude and heat, for international matches.
 
-Whether physical venue conditions (thin air at altitude, tropical/desert heat)
-move outcomes beyond what Elo explains, and whether that projects onto WC2026
-venues (Azteca at 2,240 m; hot June games in Dallas/Houston/Monterrey).
+Tests whether physical venue conditions, thin air at altitude and tropical or
+desert heat, move outcomes beyond what Elo explains, and whether that projects
+onto WC2026 venues: Azteca at 2,240 m, hot June games in Dallas, Houston and
+Monterrey.
 
 Two caveats:
   * Elevation is a hand-curated lookup of approximate city elevations in metres.
     Misses fall back to a lowland default flagged `matched=False`, so coverage
     is explicit, not silently imputed.
-  * Heat is a coarse proxy (no per-match weather): venue latitude band crossed
+  * Heat is a coarse proxy with no per-match weather: venue latitude band crossed
     with month-of-year. Captures gross climate mismatch, not a day's temperature.
 
 All lookups are static reference data, so the features are leak-free. The
 `home_*_baselines` use each team's historical home venues; the leakage
-discipline (only matches strictly before the scored match) lives in the
+discipline of only matches strictly before the scored match lives in the
 analysis script.
 """
 
@@ -25,27 +26,27 @@ import polars as pl
 
 # --- Elevation reference table ---------------------------------------------
 # Approximate city elevations in metres, matched against martj42 `city` strings
-# (including accented spellings). Priority: high-altitude venues and WC2026 hosts.
+# including accented spellings. Priority: high-altitude venues and WC2026 hosts.
 
 DEFAULT_LOWLAND_M = 50.0
 """Elevation for any city not in the table. A small positive default is more
-honest than 0 and keeps unmatched cities from masquerading as 'shock 0'."""
+honest than 0 and keeps unmatched cities from masquerading as a zero shock."""
 
 # High-altitude football cities.
 _ELEVATION_HIGH: dict[str, float] = {
-    "El Alto": 4150.0,  # Bolivia, even higher than La Paz (some Bolivia games here)
+    "El Alto": 4150.0,  # Bolivia, higher than La Paz, some Bolivia games here
     "La Paz": 3640.0,  # Bolivia home, canonical altitude fortress
     "Potosí": 4060.0,
     "Oruro": 3710.0,
     "Cusco": 3400.0,  # martj42 spelling
     "Cuzco": 3400.0,
     "Quito": 2850.0,  # Ecuador home
-    "Bogotá": 2640.0,  # Colombia (accented martj42 spelling)
+    "Bogotá": 2640.0,  # Colombia, accented martj42 spelling
     "Bogota": 2640.0,
     "Toluca": 2660.0,  # Mexico, higher than Mexico City
     "Addis Ababa": 2355.0,  # Ethiopia home
     "Sana'a": 2250.0,  # Yemen
-    "Mexico City": 2240.0,  # Estadio Azteca, the WC2026 altitude case
+    "Mexico City": 2240.0,  # Estadio Azteca, WC2026 altitude case
     "Sucre": 2810.0,  # Bolivia constitutional capital
     "Cochabamba": 2560.0,  # Bolivia
     "Ambato": 2580.0,  # Ecuador
@@ -65,10 +66,10 @@ _ELEVATION_HIGH: dict[str, float] = {
     "Bishkek": 800.0,
     "Denver": 1610.0,
     "Calgary": 1045.0,
-    "San José": 1170.0,  # Costa Rica home (martj42: 281/284 are CRC)
+    "San José": 1170.0,  # Costa Rica home, 281/284 martj42 are CRC
     "San Jose": 1170.0,
-    "Guadalajara": 1500.0,  # WC2026 host (Estadio Akron)
-    "Monterrey": 540.0,  # WC2026 host (Estadio BBVA)
+    "Guadalajara": 1500.0,  # WC2026 host, Estadio Akron
+    "Monterrey": 540.0,  # WC2026 host, Estadio BBVA
 }
 
 # WC2026 host cities, listed explicitly for total tournament coverage.
@@ -95,7 +96,7 @@ _ELEVATION_WC2026: dict[str, float] = {
 }
 
 # Common lowland international cities, so the bulk of the data is matched rather
-# than defaulted. Coverage transparency, not precision.
+# than defaulted. For coverage transparency, not precision.
 _ELEVATION_LOWLAND: dict[str, float] = {
     "London": 11.0,
     "Paris": 35.0,
@@ -149,7 +150,7 @@ ELEVATION_M: dict[str, float] = {
     **_ELEVATION_HIGH,
 }
 """City -> approximate elevation in metres. High-altitude entries win key
-collisions (merge order), relevant only for the Mexican host cities."""
+collisions by merge order, relevant only for the Mexican host cities."""
 
 
 def city_elevation(city: str | None) -> tuple[float, bool]:
@@ -180,8 +181,8 @@ def add_elevation(df: pl.DataFrame, city_col: str = "city") -> pl.DataFrame:
 
 # --- Heat proxy ------------------------------------------------------------
 # No per-match weather, so heat is a climate-stress index in [0, 1] from
-# latitude band crossed with month-of-year. Coarse by design: separates "Nordic
-# side in tropical June" from "two temperate sides in a temperate month".
+# latitude band crossed with month-of-year. Coarse by design: separates a Nordic
+# side in tropical June from two temperate sides in a temperate month.
 
 _TROPIC_LAT = 23.5
 _TEMPERATE_LAT = 55.0
@@ -190,8 +191,8 @@ _TEMPERATE_LAT = 55.0
 def heat_index(lat: float | None, month: int) -> float:
     """Coarse venue heat-stress proxy in [0, 1] for a latitude and month.
 
-    Tropics (|lat| <= 23.5) score high year-round; temperate latitudes only in
-    their summer; high latitudes (|lat| >= 55) never. ``None`` returns 0.5. A
+    Tropics, |lat| <= 23.5, score high year-round; temperate latitudes only in
+    their summer; high latitudes, |lat| >= 55, never. ``None`` returns 0.5. A
     climate-zone heuristic for gross mismatch, not a temperature.
     """
     if lat is None:
@@ -207,7 +208,7 @@ def heat_index(lat: float | None, month: int) -> float:
         frac = (abs_lat - _TROPIC_LAT) / (_TEMPERATE_LAT - _TROPIC_LAT)
         peak = 1.0 - 0.75 * frac
 
-    # seasonal factor: 1.0 at mid-summer, ~0 at mid-winter (N peaks July, S Jan)
+    # seasonal factor: 1.0 at mid-summer, ~0 at mid-winter; N peaks July, S Jan
     peak_month = 7.0 if lat >= 0 else 1.0
     season = 0.5 * (1.0 + math.cos(2.0 * math.pi * (month - peak_month) / 12.0))
 
@@ -290,10 +291,10 @@ def add_heat(
     date_col: str = "date",
     lat_col: str | None = None,
 ) -> pl.DataFrame:
-    """Add a ``venue_heat`` column (coarse heat index in [0, 1]).
+    """Add a ``venue_heat`` column, the coarse heat index in [0, 1].
 
-    Latitude comes from ``lat_col`` when present and non-null (e.g. the 2026
-    stadiums carry real lat), otherwise from the ``CITY_LAT`` table keyed on
+    Latitude comes from ``lat_col`` when present and non-null, as the 2026
+    stadiums carry real lat, otherwise from the ``CITY_LAT`` table keyed on
     ``city_col``. Month comes from ``date_col``.
     """
     cities = df[city_col].to_list()
@@ -317,7 +318,7 @@ def add_heat(
 
 
 # Visiting side's goal-margin penalty per km climbed above home baseline,
-# measured in analyze_venue_effects.py (visitor-climb spec, p=2.5e-5).
+# measured in analyze_venue_effects.py, visitor-climb spec, p=2.5e-5.
 GOALS_PER_KM = 0.084
 
 
@@ -329,10 +330,11 @@ def altitude_goal_delta(
 ) -> tuple[float, float]:
     """Additive (delta_lambda_home, delta_lambda_away) for altitude adaptation.
 
-    CLIMB-ONLY (the only spec the data supports): a team is penalised for how far
-    it must climb above its own home elevation (visitor-climb effect, p=2.5e-5);
-    descending is not (symmetric spec p=0.057). So (0, 0) at any sea-level venue,
-    leaving the non-altitude 2026 matches and the 2018/2022 backtest byte-identical.
+    Climb-only, the only spec the data supports: a team is penalised for how far
+    it must climb above its own home elevation, the visitor-climb effect at
+    p=2.5e-5; descending is not, the symmetric spec is p=0.057. So (0, 0) at any
+    sea-level venue, leaving the non-altitude 2026 matches and the 2018/2022
+    backtest unchanged.
 
     margin = goals_per_km * (away_climb_km - home_climb_km), split evenly.
     """
@@ -356,7 +358,7 @@ def home_elevation_baselines(played: pl.DataFrame) -> pl.DataFrame:
         .len()
         .rename({"home_team": "team", "len": "n"})
     )
-    # most-frequent home city per team (ties -> count, then city alphabetical)
+    # most-frequent home city per team; ties break on count then city alphabetical
     top = (
         counts.sort(["team", "n", "city"], descending=[False, True, False])
         .group_by("team", maintain_order=True)
@@ -373,7 +375,7 @@ def home_heat_baselines(played: pl.DataFrame) -> pl.DataFrame:
     frequent non-neutral home city's latitude.
 
     Returns ``team, home_city, home_lat, home_heat_base``. Heat mismatch for a
-    match is ``venue_heat - home_heat_base`` — positive for a cool-climate team
+    match is ``venue_heat - home_heat_base``, positive for a cool-climate team
     playing somewhere hot.
     """
     home = played.filter(~pl.col("neutral"))

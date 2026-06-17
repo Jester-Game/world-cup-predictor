@@ -2,7 +2,7 @@
 qualification logic on hand-built groups, no-leakage guards (a future result
 or future valuation must not change a pre-cutoff feature), the stack's exact
 reduction to Dixon-Coles at zero feature coefficients, and probability
-normalization. No real data — every fixture is constructed in-test.
+normalization. No real data, every fixture is constructed in-test.
 """
 
 import datetime as dt
@@ -185,7 +185,7 @@ def test_group_stakes_asymmetry_is_zero_off_md3_and_signed_on_md3():
     # the real invariant: stakes_asym is exactly 0 on every non-MD3 match
     non_md3 = out.filter(~pl.col("is_md3"))
     assert (non_md3["stakes_asym"] == 0.0).all()
-    # group 0 entering MD3: G0_0=6 (secured), G0_1=3, G0_2=1, G0_3=1 — the
+    # group 0 entering MD3: G0_0=6 (secured), G0_1=3, G0_2=1, G0_3=1, the
     # three trailing teams all still chase the second slot on points.
     # MD3 fixtures: G0_0-G0_3 (secured vs contending) and G0_1-G0_2
     # (contending vs contending).
@@ -222,7 +222,7 @@ def test_group_stakes_asymmetry_contending_vs_secured_signed():
     must fight)."""
     base = dt.date(2031, 6, 1)
     # Group H teams A,B,C,D. MD1: A>B, C>D. MD2: A>C, B=D. Standings entering
-    # MD3: A=6 (secured), C=3, B=1, D=1 — all of B/C/D still contend for the
+    # MD3: A=6 (secured), C=3, B=1, D=1, all of B/C/D still contend for the
     # second slot. Unplayed pairs (the MD3 fixtures): A-D and B-C. So A
     # (secured) faces D (contending) on MD3.
     md = [
@@ -365,7 +365,7 @@ def test_squad_unit_log_values_top_n_and_min_players():
 
 def test_squad_unit_log_values_ignores_future_valuation():
     """A valuation dated AFTER the query date must not change the unit
-    aggregate, no matter how large — the no-leakage guard."""
+    aggregate, no matter how large, the no-leakage guard."""
     cutoff = dt.date(2022, 11, 19)
     link, units = _toy_units()
     valuations = pl.DataFrame(

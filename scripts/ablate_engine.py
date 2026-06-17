@@ -3,7 +3,7 @@ WC2018+WC2022 backtest.
 
 Mirrors scripts/backtest.py's outcome rules EXACTLY: knockout matches are scored
 on the 120' (extra-time) scoreline; a match still level after extra time is a DRAW
-(the penalty shootout is not modelled -- shootout rows in shootouts.csv are
+(the penalty shootout is not modelled; shootout rows in shootouts.csv are
 cross-checked to be level in results.csv); the per-tournament cutoff is the day
 before the first match (wc2022 = 2022-11-19, wc2018 = 2018-06-13 here, since the
 cutoff is first_match - 1 day) and is re-asserted leak-free with assert_no_leakage.
@@ -17,14 +17,14 @@ THE LADDER (each rung adds exactly one mechanism so any gain is attributable):
                   the dynamics; E0 therefore matches DC-without-tau to MC tolerance.
   E1_sim_disp : E0 + Gamma frailty phi (overdispersion only). The recommended rung.
   E2_sim_state: E1 + g(d) state multipliers, calibrated cross-tournament. Retained
-                only as an honest ablation -- on this data the "park the bus" sign
+                only as an honest ablation. On this data the "park the bus" sign
                 is reversed and confounded with match time, so E2 is expected to be
                 directionally neutral-to-worse, which the table will show.
 
 LEAK GUARD. base rates: dixon_coles.fit(through=cutoff). phi: fit on results.csv
 goals with date <= cutoff (same window as the base). g(d): StatsBomb is ONLY
 2018+2022, so g for the wc2018 fold is calibrated on WC2022 SB data ONLY, and
-vice-versa -- every engine parameter is strictly out-of-sample for the fold scored.
+vice-versa. Every engine parameter is strictly out-of-sample for the fold scored.
 
 COMMON RANDOM NUMBERS. Every rung shares base_seed, so the per-fixture RNG seed is
 identical across E0..E2 (it depends only on the fixture, not on which mechanisms

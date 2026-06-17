@@ -4,7 +4,7 @@ For each held-out World Cup (2022, 2018), scored on the same 64 matches and
 outcome rules as scripts/backtest.py:
 - B1          time-decayed Dixon-Coles at xi = 0.0018 (backtest baseline)
 - B2          value stack: multinomial logit on (ln DC probs, log squad value diff)
-- B2_placebo  the same stack WITHOUT the value feature — isolates whether any
+- B2_placebo  the same stack WITHOUT the value feature, isolates whether any
               gain is market-value information or just stacking calibration
 - uniform     (1/3, 1/3, 1/3), added by the harness.
 
@@ -278,7 +278,7 @@ def run_tournament(
     with pl.Config(tbl_rows=32):
         print(cov)
     if n_cov < 24:
-        print(f"{name}: coverage too poor (<24/32 teams) — skipping ablation")
+        print(f"{name}: coverage too poor (<24/32 teams), skipping ablation")
         return pl.DataFrame()
 
     # Stack training (pre-cutoff, DC out-of-sample via time folds).

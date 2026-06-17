@@ -14,9 +14,9 @@ The tau correction reweights only scorelines (0,0), (1,0), (0,1), (1,1):
     tau(1,1) = 1 - rho
 
 Modeling choices:
-- Time decay: w = exp(-xi * days_before_cutoff), default xi = 0.0018 (half-life
-  ~385 days), tuned for sparse international schedules.
-- Training window: played matches with date >= 2015-01-01 (and <= `through`).
+- Time decay: w = exp(-xi * days_before_cutoff), default xi = 0.0018, a half-life
+  near 385 days, tuned for sparse international schedules.
+- Training window: played matches with date >= 2015-01-01 and <= `through`.
   Teams with fewer than 15 appearances are dropped along with their matches;
   excluded counts are exposed on the model. Counts are taken before exclusion,
   so a kept team may end with slightly fewer than 15 usable matches.
@@ -24,13 +24,14 @@ Modeling choices:
   the sum of the rest; mean(att) = mean(def) = 0 exactly.
 - The log(x!)+log(y!) constant is dropped, so nll is comparable across models
   on the same data but not absolute.
-- tau is floored at 1e-10 inside the log (zero gradient when floored) against
-  transient invalid (lambda, rho); the optimum is interior in practice.
+- tau is floored at 1e-10 inside the log, with zero gradient when floored, to
+  guard against a transient invalid (lambda, rho); the optimum is interior in
+  practice.
 - Optimization: scipy L-BFGS-B with analytic gradient over a vectorized numpy
-  likelihood. Final nll and iteration count are on the model (.nll, .n_iter).
-- Sign convention: def enters lambda with a MINUS sign, so higher def is a
-  better defense and strength is att + def (DCModel.strength).
-- Data quirk: martj42 non-FIFA sides (Island Games pools) pass the 15-match
+  likelihood. Final nll and iteration count are on the model as .nll, .n_iter.
+- Sign convention: def enters lambda with a minus sign, so higher def is a
+  better defense and strength is att + def, see DCModel.strength.
+- Data quirk: martj42 non-FIFA sides from Island Games pools pass the 15-match
   filter but live in a near-disconnected subgraph; kept per spec, harmless for
   World Cup teams.
 """
@@ -108,8 +109,8 @@ class DCModel:
         max_goals: int = 10,
         lam_delta: tuple[float, float] = (0.0, 0.0),
     ) -> np.ndarray:
-        """DC scoreline matrix. lam_delta additively shifts the (home, away)
-        goal rates (the altitude adjustment); default (0, 0) is untouched."""
+        """DC scoreline matrix. lam_delta additively shifts the home and away
+        goal rates for the altitude adjustment; default (0, 0) is untouched."""
         lam_h, lam_a = self.rates(home, away, neutral)
         lam_h = max(0.02, lam_h + lam_delta[0])
         lam_a = max(0.02, lam_a + lam_delta[1])

@@ -1,4 +1,4 @@
-# octopaul — design spec
+# octopaul, design spec
 
 *Agreed 2026-06-10 (tournament eve). Target: full layered system live before the
 Round of 32 on June 28. Baselines live during group stage to accumulate scored matches.*
@@ -6,7 +6,7 @@ Round of 32 on June 28. Baselines live during group stage to accumulate scored m
 ## Goal
 
 Forecast every WC 2026 match and the full tournament, with calibration
-(Brier, log loss, RPS) as the success metric — not accuracy, and not betting profit.
+(Brier, log loss, RPS) as the success metric, not accuracy, and not betting profit.
 Public, timestamped predictions; ablation-proven layers.
 
 ## Architecture (data flows one direction, L0 → L5)
@@ -14,7 +14,7 @@ Public, timestamped predictions; ablation-proven layers.
 | Layer | Contents |
 |---|---|
 | L0 ingestion | martj42 results (incl. 2026 fixtures), StatsBomb WC '18/'22 events, Transfermarkt (davidcariboo 12-table archive + salimt injuries/profiles), openfootball schedule/squads/stadiums, FIFA squads PDF (cross-check), ESPN hidden API (live, no key), The Odds API (daily snapshot), LLM intelligence reports |
-| L1 player models | M1 ratings (club form, league-adjusted, age-curved, recency-weighted; sanity-checked vs market value). M2 expected-XI/minutes. M3 availability (injury status + tournament fatigue). Entity resolution FIFA↔FBref↔TM with `unmatched.csv` for manual review — never silent drops |
+| L1 player models | M1 ratings (club form, league-adjusted, age-curved, recency-weighted; sanity-checked vs market value). M2 expected-XI/minutes. M3 availability (injury status + tournament fatigue). Entity resolution FIFA↔FBref↔TM with `unmatched.csv` for manual review, never silent drops |
 | L2 team synthesis | expected-XI aggregate attack/defense ratings, shrunk toward team Elo with a **learned** blend weight; injuries enter as starter-minus-replacement deltas |
 | L3 match engine | minute-level Markov sim. State: (minute, scoreline, man-advantage, XIs). Intensities = L2 base × multipliers: score-state, red cards (empirical hazard), subs (rating delta + fresh legs at empirical sub times), fatigue/rest, venue (altitude/heat). Knockouts: extra-time module + shootout model (≈50/50 prior, no pretend edge) |
 | L4 tournament MC | per-fixture scoreline distributions cached from 10k vectorized engine runs → 100k bracket sims sample from cache. Full FIFA tiebreakers + 495-combination third-place mapping (exhaustively unit-tested) |
@@ -22,13 +22,13 @@ Public, timestamped predictions; ablation-proven layers.
 
 ## LLM roles (boundary: reads, never computes)
 
-1. **Intelligence officer** — scheduled web searches (injuries, suspensions, leaked
+1. **Intelligence officer**, scheduled web searches (injuries, suspensions, leaked
    lineups, camp news) → structured JSON `{player, status, source_url, confidence, date}`
    → feeds M3 like any other logged input. NIM proxy (DeepSeek V4 Flash) primary,
    Claude Haiku fallback.
-2. **Critic** — post-run face-validity review; flags anomalies for human review,
+2. **Critic**, post-run face-validity review; flags anomalies for human review,
    never overrides numbers.
-3. **Explainer** — dashboard match previews citing the model's actual outputs.
+3. **Explainer**, dashboard match previews citing the model's actual outputs.
 
 No LLM-generated number enters the probability chain.
 

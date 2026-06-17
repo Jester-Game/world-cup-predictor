@@ -1,4 +1,4 @@
-"""Final 26-man squads for all 48 teams (openfootball squads.json)."""
+"""Final 26-man squads for all 48 teams, from openfootball squads.json."""
 
 import json
 

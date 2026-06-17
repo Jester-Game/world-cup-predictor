@@ -1,19 +1,19 @@
-"""Squad-market-value feature + a small stacking head over Dixon-Coles.
+"""Squad-market-value feature and a small stacking head over Dixon-Coles.
 
-1. squad_log_values — approximate log squad value per (team, date): ln of the
-   sum of the top-N market values of linked players, each valued at its LAST
+1. squad_log_values. Approximate log squad value per (team, date): ln of the
+   sum of the top-N market values of linked players, each valued at its last
    Transfermarkt valuation on/before the query date and counted active only if
    that valuation is within `active_days`. Post-query valuations are invisible
-   (backward as-of join) — the no-leakage guarantee tested in
+   under the backward as-of join, the no-leakage guarantee tested in
    tests/test_value_stack.py.
 
    Membership caveat: the salimt national_performances link is career-level
    with no per-season dates, so "squad at date D" is "players ever capped who
-   were active around D". That set can include players first capped after D
-   (mild look-ahead, usually cheap) and misses uncapped call-ups — a talent-
-   pool value, not the announced 26-man squad.
+   were active around D". That set can include players first capped after D, a
+   mild and usually cheap look-ahead, and misses uncapped call-ups. It is a
+   talent-pool value, not the announced 26-man squad.
 
-2. ValueStack / fit_value_stack — a 3-parameter multinomial-logit head:
+2. ValueStack / fit_value_stack. A 3-parameter multinomial-logit head:
 
        z_home = a * ln(pH) + b * d
        z_draw = a * ln(pD) + c
@@ -22,10 +22,10 @@
 
    with d = log_value_home - log_value_away. At (a, b, c) = (1, 0, 0) it
    reduces to raw DC; b = 0 with a > 0 preserves the DC ranking. The value term
-   is antisymmetric, so a missing feature is d = 0 (no fabricated info).
-   `with_value=False` freezes b = 0 (the calibration-only placebo): if it
+   is antisymmetric, so a missing feature is d = 0 with no fabricated info.
+   `with_value=False` freezes b = 0, the calibration-only placebo: if it
    matches the full stack out of sample, any gain came from recalibration, not
-   value. Degenerate input falls back to the identity stack (fallback=True).
+   value. Degenerate input falls back to the identity stack with fallback=True.
 """
 
 from __future__ import annotations
@@ -61,9 +61,9 @@ def squad_log_values(
 
     `link` carries (team, player_id), `valuations` (player_id, date as pl.Date,
     market_value_in_eur), `queries` (team, date). One row per query with
-    n_active (players whose last valuation on/before the date is within
-    `active_days`) and log_value = ln(sum of top_n active values), null when
-    n_active < min_players. Backward as-of join, so leak-free.
+    n_active, the count of players whose last valuation on/before the date is
+    within `active_days`, and log_value = ln(sum of top_n active values), null
+    when n_active < min_players. Backward as-of join, so leak-free.
     """
     queries = queries.unique(subset=["team", "date"])
     vals = valuations.select("player_id", "date", "market_value_in_eur").sort(
@@ -79,7 +79,7 @@ def squad_log_values(
             strategy="backward",
             suffix="_val",
             coalesce=False,
-            # both sides sorted by (player_id, date); polars can't verify and would warn
+            # both sides already sorted; polars can't verify and would warn
             check_sortedness=False,
         )
         .filter(
@@ -122,8 +122,8 @@ class ValueStack:
     def predict(
         self, dc_probs: tuple[float, float, float], log_value_diff: float
     ) -> tuple[float, float, float]:
-        """Stacked (pH, pD, pA). Pass log_value_diff=0.0 when the value
-        feature is unavailable (zero contribution)."""
+        """Stacked (pH, pD, pA). Pass log_value_diff=0.0 for zero contribution
+        when the value feature is unavailable."""
         p = np.clip(np.asarray(dc_probs, dtype=np.float64), _P_FLOOR, 1.0)
         z = self.dc_weight * np.log(p)
         z[0] += self.value_coef * log_value_diff
@@ -161,8 +161,8 @@ def fit_value_stack(
     *,
     with_value: bool = True,
 ) -> ValueStack:
-    """Maximum-likelihood fit of the 3-parameter stack (2 with
-    with_value=False, the calibration-only placebo). Returns the identity
+    """Maximum-likelihood fit of the 3-parameter stack, 2 parameters under
+    with_value=False, the calibration-only placebo. Returns the identity
     fallback on degenerate input or failed optimization rather than raising.
     """
     p = np.clip(np.asarray(dc_probs, dtype=np.float64), _P_FLOOR, 1.0)

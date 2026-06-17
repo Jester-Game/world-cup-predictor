@@ -1,7 +1,7 @@
 """Does fitting team ratings on xG beat fitting on goals, OUT OF SAMPLE?
 
 The 2026 model uses goals (Dixon-Coles). StatsBomb gives us expected goals (xG)
-for WC 2018 + 2022 -- 128 matches, 40 teams -- which the production model does not
+for WC 2018 + 2022, 128 matches, 40 teams, which the production model does not
 touch. In club football xG out-predicts goals; this script asks whether that holds
 on this tiny international sample, using a clean apples-to-apples reduction of
 Dixon-Coles (independent-Poisson attack/defence ratings) fit identically on goals
@@ -9,18 +9,18 @@ vs xG, and scored on held-out REAL-goal outcomes via octopaul.eval.ablation.
 
 Two out-of-sample protocols, no leakage in either:
 
-  * group->knockout  -- per tournament, fit on the 48 group matches, predict the
+  * group->knockout: per tournament, fit on the 48 group matches, predict the
     16 knockout matches. Strictly temporal: every test match postdates every
     training match. Pooled -> 32 held-out knockout matches.
 
-  * leave-one-match-out (LOMO) -- for each of the 128 matches, fit on the other
+  * leave-one-match-out (LOMO): for each of the 128 matches, fit on the other
     127 and predict the held-out one. Maximises held-out n (=128) at the cost of
     near-identical training sets. A held-out match's own goals/xG never enter its
     own fit; this is asserted.
 
 OUTCOME RULE (mirrors scripts/backtest.py): outcome_idx is the 120'-score result
 (0 home / 1 draw / 2 away). StatsBomb records the pre-penalty score, so a knockout
-decided on a shootout is a draw -- exactly the project's shootout-counts-as-draw
+decided on a shootout is a draw, exactly the project's shootout-counts-as-draw
 convention. All WC matches are treated as neutral.
 
 Honest reporting: the script prints brier/log_loss/rps for goals, xg, and the
@@ -202,7 +202,7 @@ def main() -> None:
         f"{n_so} knockout matches were penalty shootouts (scored as draws)."
     )
     print(
-        "xG coverage is ONLY these two World Cups -- the production 2026 model does "
+        "xG coverage is ONLY these two World Cups; the production 2026 model does "
         "not use xG; this is a research probe, not a prediction change."
     )
 

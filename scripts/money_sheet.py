@@ -1,7 +1,7 @@
 """Paper-money sheet: model probabilities vs live market prices, with EV and Kelly stakes.
 
-PAPER ANALYSIS ONLY. EV assumes the model's probabilities are exactly right —
-positive EV is a hypothesis for the Brier track record, not a wager recommendation.
+PAPER ANALYSIS ONLY. EV assumes the model's probabilities are exactly right.
+Positive EV is a hypothesis for the Brier track record, not a wager recommendation.
 
 Reads the newest predictions/<ts>/ artifacts and odds snapshots, writes
 money_sheet.csv. Fixtures matched on the unordered team pair within +/-1 day.
@@ -75,7 +75,7 @@ def main() -> int:
             None,
         )
         if game is None:
-            print(f"  (no market for {fx['home']} v {fx['away']} {fx['date']} — skipped)")
+            print(f"  (no market for {fx['home']} v {fx['away']} {fx['date']}, skipped)")
             continue
         best = {_to_martj42(k) if k != "Draw" else "Draw": v for k, v in _best_prices(game).items()}
         for label, team_key, p in (
@@ -105,7 +105,7 @@ def main() -> int:
     with pl.Config(tbl_rows=-1, tbl_cols=-1, fmt_str_lengths=40, tbl_width_chars=140):
         print("\n=== MATCH MARKETS (next 72h) ===")
         print(pl.DataFrame(rows).sort("edge", descending=True))
-        print("\n=== OUTRIGHT (championship) — model top 12 ===")
+        print("\n=== OUTRIGHT (championship): model top 12 ===")
         print(pl.DataFrame(out_rows).sort("edge", descending=True))
     print(f"\nSheet written: {pred_dir / 'money_sheet.csv'}")
     print("PAPER ONLY: EV assumes model probabilities are correct (unvalidated, 0 scored matches).")

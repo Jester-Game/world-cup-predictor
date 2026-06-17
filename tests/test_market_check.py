@@ -177,7 +177,7 @@ def test_real_structural_flags_clean(real_market, real_model):
 
 
 def test_real_upcoming_covers_forecast_window():
-    """Coverage is checked relative to the forecast's OWN timestamp — a fresh
+    """Coverage is checked relative to the forecast's OWN timestamp, a fresh
     forecast legitimately stops covering yesterday's matches, so pinning
     calendar dates here would rot daily (it did: originally pinned to the
     June 11 opening days)."""

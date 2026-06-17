@@ -7,33 +7,27 @@ THE_ODDS_API_KEY (env, then repo .env) and is never logged.
 """
 
 import json
-import os
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from octopaul.config import PROCESSED, PROJECT_ROOT
+from octopaul.config import PROCESSED, PROJECT_ROOT, get_key
 
 ODDS_DIR = PROCESSED / "odds"
 _BASE = "https://api.the-odds-api.com/v4/sports"
 
 
 def _api_key() -> str:
-    key = os.environ.get("THE_ODDS_API_KEY", "").strip()
-    if key:
-        return key
-    env_file = PROJECT_ROOT / ".env"
-    if env_file.exists():
-        for line in env_file.read_text().splitlines():
-            line = line.strip()
-            if line.startswith("#") or "=" not in line:
-                continue
-            name, _, value = line.partition("=")
-            if name.strip() == "THE_ODDS_API_KEY" and value.strip():
-                return value.strip().strip("'\"")
-    raise RuntimeError("THE_ODDS_API_KEY not set in environment or .env")
+    # .env first, then the environment. Needed only for the market sheet.
+    key = get_key("THE_ODDS_API_KEY", PROJECT_ROOT)
+    if not key:
+        raise RuntimeError(
+            "THE_ODDS_API_KEY not set. Put it in .env (THE_ODDS_API_KEY=...). "
+            "Get a free key at the-odds-api.com."
+        )
+    return key
 
 
 def _fetch(sport: str, markets: str, suffix: str) -> tuple[Any, str | None]:

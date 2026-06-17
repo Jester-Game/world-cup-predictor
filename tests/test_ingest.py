@@ -1,4 +1,4 @@
-"""Smoke tests for L0 loaders — fast invariants only, heavy scans excluded."""
+"""Smoke tests for L0 loaders, fast invariants only, heavy scans excluded."""
 
 from octopaul.ingest import results, schedule, squads, statsbomb
 

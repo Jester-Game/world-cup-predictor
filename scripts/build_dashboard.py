@@ -1,4 +1,4 @@
-"""Build dashboard/index.html — a single-file, dependency-free view of octopaul.
+"""Build dashboard/index.html, a single-file, dependency-free view of octopaul.
 
 One dark panel: track record (model vs market), tournament forecast, upcoming
 match probabilities, and model config. Reads only committed/derived artifacts.
@@ -123,7 +123,7 @@ def build(dynamic: bool = False) -> str:
 {rows}
 </table>
 <p class="note">Mean Brier (first pre-kickoff forecast per match, lower is better):
-model <strong>{mb:.4f}</strong> vs market <strong>{kb:.4f}</strong> —
+model <strong>{mb:.4f}</strong> vs market <strong>{kb:.4f}</strong>,
 <span class="{lead_cls}">{verdict}</span> after {per_match.height} match(es).</p>"""
 
     tour_rows = _rows(
@@ -161,14 +161,14 @@ model <strong>{mb:.4f}</strong> vs market <strong>{kb:.4f}</strong> —
 <title>octopaul</title><style>{CSS}</style></head>
 <body><main>
 <h1>octopaul</h1>
-<p class="meta">World Cup 2026 forecasting system — forecast <code>{pred_dir.name}</code>,
+<p class="meta">World Cup 2026 forecasting system, forecast <code>{pred_dir.name}</code>,
 data through <code>{meta["data_cutoff_date"]}</code>,
 {meta["sims"]:,} simulations, git <code>{meta["git_head"][:10]}</code></p>
 
-<h2>Track record — model vs market</h2>
+<h2>Track record, model vs market</h2>
 <section>{ledger_html}</section>
 
-<h2>Tournament forecast — top 14</h2>
+<h2>Tournament forecast, top 14</h2>
 <section><table>
 <tr><th>Team</th><th class="num">Champion</th><th class="num">Final</th>
 <th class="num">Semi</th><th class="num">Reach R32</th></tr>
@@ -224,11 +224,11 @@ def _bracket_section(pred_dir) -> str:
             f'<table>{"".join(rows)}</table>'
         )
     return (
-        '\n<h2>Projected bracket — most likely occupant of each slot</h2>\n<section>'
+        '\n<h2>Projected bracket, most likely occupant of each slot</h2>\n<section>'
         + "".join(blocks)
         + '<p class="note">Each cell is the team that most often reaches that slot '
         "across all simulations, with its probability. This is NOT a single "
-        "predicted bracket — the chance of any exact bracket is vanishingly small, "
+        "predicted bracket, the chance of any exact bracket is vanishingly small, "
         "and the two most-likely teams for a slot can be on the same side. Read it "
         "as: who is most likely to be here.</p></section>"
     )
@@ -244,7 +244,7 @@ def _static_note() -> str:
 
 
 def _dynamic_panels() -> str:
-    # Dynamic content uses DOM methods (textContent), never innerHTML — no markup injection.
+    # Dynamic content uses DOM methods (textContent), never innerHTML. No markup injection.
     return """
 <h2>Live (ESPN, refreshes every 60s)</h2>
 <section id="live"><p class="note">loading</p></section>
@@ -270,7 +270,7 @@ def _dynamic_panels() -> str:
 <h2>Exploratory simulation</h2>
 <section><div class="controls">
 <input id="nsims" value="5000" size="8"><button id="simbtn">Run Monte Carlo</button>
-<span class="note">exploratory only — the committed record comes from octopaul predict</span></div>
+<span class="note">exploratory only, the committed record comes from octopaul predict</span></div>
 <div id="simout"></div></section>
 
 <h2>Operations log</h2>
@@ -366,7 +366,7 @@ $("sbtn").addEventListener("click", async () => {
       $("sout").appendChild(el("p", d.report || "scouting unavailable", "note"));
     }
     $("sout").appendChild(el("p", "retrieved " + d.retrieved_utc +
-      (d.saved_to ? " — raw report kept at " + d.saved_to : ""), "note"));
+      (d.saved_to ? ", raw report kept at " + d.saved_to : ""), "note"));
   } catch (e) { clearAndNote($("sout"), "scout failed: " + e); }
   $("sbtn").disabled = false;
 });
@@ -386,7 +386,7 @@ $("simbtn").addEventListener("click", async () => {
       reach_r32: (r.p_advance_r32 * 100).toFixed(1) + "%",
     })), ["team", "champion", "final", "reach_r32"]);
     $("simout").insertBefore(el("p", d.sims + " sims, seed " + d.seed +
-      ", data through " + d.data_cutoff + " — exploratory, not committed", "note"),
+      ", data through " + d.data_cutoff + ", exploratory, not committed", "note"),
       $("simout").firstChild);
   } catch (e) { clearAndNote($("simout"), "simulation failed: " + e); }
   $("simbtn").disabled = false;
@@ -399,7 +399,7 @@ $("oddsbtn").addEventListener("click", async () => {
     headers: {"Content-Type": "application/json"}, body: "{}"});
   $("oddsbtn").disabled = false;
   if (d.error) { alert("refresh failed: " + d.error); return; }
-  $("oddsmeta").textContent = "refreshed — " + d.requests_remaining + " credits remaining";
+  $("oddsmeta").textContent = "refreshed, " + d.requests_remaining + " credits remaining";
   refreshOdds();
 });
 

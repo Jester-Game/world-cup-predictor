@@ -1,6 +1,6 @@
 """Capture one odds snapshot: exactly 2 API requests (h2h + outrights), no loops.
 
-Run sparingly — the free tier is 500 requests/month and each call spends 2.
+Run sparingly. The free tier is 500 requests/month and each call spends 2.
 """
 
 import numpy as np

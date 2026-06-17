@@ -1,4 +1,4 @@
-"""Intel module tests — offline only, the network path is exercised manually."""
+"""Intel module tests, offline only, the network path is exercised manually."""
 
 import json
 
@@ -8,7 +8,7 @@ from octopaul.intel.groq_client import _key
 
 
 def test_env_file_is_authoritative_over_shell(monkeypatch, tmp_path):
-    # .env wins over a (possibly stale) shell export — the bug fix this pins.
+    # .env wins over a (possibly stale) shell export, the bug fix this pins.
     (tmp_path / ".env").write_text("GROQ_API_KEY=gsk_from_env_file\n")
     monkeypatch.setattr(gc, "PROJECT_ROOT", tmp_path)
     monkeypatch.setenv("GROQ_API_KEY", "gsk_stale_shell")

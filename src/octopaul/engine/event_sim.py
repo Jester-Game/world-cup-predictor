@@ -1,46 +1,46 @@
 """EventSimModel: a continuous-time, discrete-event match simulator.
 
 One match is forward-simulated minute-by-minute as a piecewise-constant-rate
-(Gillespie / piecewise-exponential) process. Goals are the only events that move
-the scoreline; rates are re-evaluated whenever the state changes. Monte-Carlo over
-M paths gives (pH, pD, pA), so the model is a drop-in probs(home, away, neutral)
-callable for octopaul.eval.ablation.
+Gillespie process. Goals are the only events that move the scoreline; rates are
+re-evaluated whenever the state changes. Monte-Carlo over M paths gives
+(pH, pD, pA), so the model is a drop-in probs(home, away, neutral) callable for
+octopaul.eval.ablation.
 
-NESTING (the falsification gate). The instantaneous home-goal hazard is
+Nesting, the falsification gate. The instantaneous home-goal hazard is
 
     lambda_home(t) = base_home * g(d) * eta_home
 
-  base_home = exp(mu + att_i - def_j + home_adv*h) / 90   -- DC's own per-minute
-              rate, taken verbatim from a fitted DCModel (no new team params),
-  g(d)      = state multiplier indexed by current goal diff (5 buckets, g[level]=1),
+  base_home = exp(mu + att_i - def_j + home_adv*h) / 90, DC's own per-minute rate,
+              taken verbatim from a fitted DCModel with no new team params,
+  g(d)      = state multiplier indexed by current goal diff, 5 buckets, g[level]=1,
   eta_home  ~ Gamma(phi, 1/phi), drawn once per match, shared across the match,
-              independent per team (the overdispersion frailty; mean 1, var 1/phi).
+              independent per team. The overdispersion frailty has mean 1, var 1/phi.
 
-When phi = inf (eta == 1) and g == 1 everywhere, the per-minute hazard is a
-constant base rate and the goal count over 90 (or 120) minutes is
+When phi = inf so eta == 1 and g == 1 everywhere, the per-minute hazard is a
+constant base rate and the goal count over 90 or 120 minutes is
 Binomial(N, base/N)-distributed in the discrete sim, which -> Poisson(base*minutes)
-as the step count N grows. That Poisson marginal IS Dixon-Coles (Wolfram-verified
-Binomial(N, lam/N) -> Poisson to ~1e-6). So the E0 configuration of this model
-reproduces DC up to MC noise -- the harness checks this as the sign-off that the
+as the step count N grows. That Poisson marginal is Dixon-Coles, Wolfram-verified
+that Binomial(N, lam/N) -> Poisson to ~1e-6. So the E0 configuration of this model
+reproduces DC up to MC noise, which the harness checks as the sign-off that the
 engine is built correctly.
 
-OVERDISPERSION (E1). Turning on the Gamma frailty mixes the Poisson rate into the
-NegBinomial marginal with var/mean = 1 + base/phi (Wolfram-verified), moving mass
+Overdispersion, E1. Turning on the Gamma frailty mixes the Poisson rate into the
+NegBinomial marginal with var/mean = 1 + base/phi, Wolfram-verified, moving mass
 into the upset tail. This is the recommended mechanism.
 
-STATE DEPENDENCE (E2). Turning on g(d) makes the home and away counts coupled and
+State dependence, E2. Turning on g(d) makes the home and away counts coupled and
 state-dependent. On the only available calibration data the sign is reversed vs the
-"park the bus" thesis, so E2 is retained purely as an ablation rung.
+park-the-bus thesis, so E2 is retained purely as an ablation rung.
 
-EXTRA TIME / SHOOTOUTS. Knockout matches simulate to 120'. Per the project's
-outcome rules (scripts/backtest.py) a match still level after extra time is a DRAW
-(the shootout is not modelled and counts as a draw), so no penalty mechanism is
-needed: the tally of the 120' scoreline already yields the correct outcome label.
+Extra time and shootouts. Knockout matches simulate to 120'. Per the project's
+outcome rules in scripts/backtest.py a match still level after extra time is a
+draw, the shootout is not modelled and counts as a draw, so no penalty mechanism
+is needed: the tally of the 120' scoreline already yields the correct outcome label.
 
 Determinism. Each call seeds a numpy Generator from (base_seed, home, away) so the
 same fixture always gives the same probabilities, and so the ablation rungs E0..E2
-can share common random numbers (CRN) -- the seed is independent of which dynamic
-terms are on, making paired differences measure the mechanism, not MC jitter.
+can share common random numbers. The seed is independent of which dynamic terms
+are on, making paired differences measure the mechanism, not MC jitter.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ from octopaul.models.dixon_coles import DCModel
 # Discretization: minutes per simulated step. The thinning sim is exact in the
 # continuous limit; on a fine grid the per-step goal prob is base*dt << 1 and the
 # Poisson nesting holds to MC tolerance. dt = 1 minute over 90' gives N=90 steps,
-# base/N ~ 0.015, more than fine enough (Binomial(90, .015) vs Poisson err < 1e-3).
+# base/N ~ 0.015, more than fine enough at Binomial(90, .015) vs Poisson err < 1e-3.
 _DT = 1.0
 _REGULATION_MIN = 90.0
 _EXTRA_TIME_MIN = 120.0
@@ -68,7 +68,7 @@ _MIN_RATE = 1e-9
 class StateMultipliers:
     """Goal-difference state multipliers g(d), in DIFF_BUCKETS order, g[level]=1.
 
-    `disabled()` returns the all-ones (DC-nesting) configuration.
+    `disabled()` returns the all-ones DC-nesting configuration.
     """
 
     g: tuple[float, ...]
@@ -94,7 +94,7 @@ class StateMultipliers:
 class EngineParams:
     """All dynamic parameters layered on top of a frozen DCModel.
 
-    phi   : Gamma frailty shape; math.inf disables overdispersion (eta == 1).
+    phi   : Gamma frailty shape; math.inf disables overdispersion, eta == 1.
     state : g(d) multipliers; disabled() recovers DC.
     n_paths : Monte-Carlo paths per match.
     extra_time : if True, simulate knockouts to 120'.
@@ -130,15 +130,15 @@ def _simulate_counts(
     Returns (home_goals, away_goals) arrays of length n_paths. Each minute step is
     one increment of a non-homogeneous Poisson process: the per-team goal count in
     the step is Poisson(rate * dt) with rate = base * g(current diff) * eta. Drawing
-    a Poisson increment (rather than a Bernoulli) keeps the marginal an exact
-    Poisson(base*minutes) when g and eta are constant -- no one-goal-per-minute cap,
-    so the DC nesting holds even for high-scoring fixtures. eta is drawn once per
-    path (the match-level frailty).
+    a Poisson increment rather than a Bernoulli keeps the marginal an exact
+    Poisson(base*minutes) when g and eta are constant, with no one-goal-per-minute
+    cap, so the DC nesting holds even for high-scoring fixtures. eta is the
+    match-level frailty, drawn once per path.
     """
     n_steps = int(round(minutes / _DT))
 
     if math.isfinite(phi):
-        # eta ~ Gamma(shape=phi, scale=1/phi): mean 1, var 1/phi. Independent teams.
+        # eta ~ Gamma(shape=phi, scale=1/phi), mean 1, var 1/phi, independent teams
         eta_h = rng.gamma(shape=phi, scale=1.0 / phi, size=n_paths)
         eta_a = rng.gamma(shape=phi, scale=1.0 / phi, size=n_paths)
     else:
@@ -153,8 +153,8 @@ def _simulate_counts(
 
     g_disabled = bool(np.all(g == 1.0))
     if g_disabled:
-        # State-independent: the whole-match count is one Poisson draw per team
-        # (sum of independent per-minute Poissons), exact and fast.
+        # State-independent: the whole-match count is one Poisson draw per team,
+        # the sum of independent per-minute Poissons, exact and fast.
         gh = rng.poisson(bh * minutes)
         ga = rng.poisson(ba * minutes)
         return gh.astype(np.int64), ga.astype(np.int64)
@@ -183,7 +183,7 @@ def _bucket_vec(d: np.ndarray) -> np.ndarray:
 
 @dataclass
 class EventSimModel:
-    """Frozen DC base rates + dynamic engine params -> Monte-Carlo 1X2 probs.
+    """Frozen DC base rates plus dynamic engine params -> Monte-Carlo 1X2 probs.
 
     The DCModel supplies team strengths and the home advantage; the engine adds
     only the frailty phi and state multipliers g(d). Use `.probs(home, away,
@@ -196,7 +196,7 @@ class EventSimModel:
     base_seed: int = 0
 
     def base_rates(self, home: str, away: str, neutral: bool) -> tuple[float, float]:
-        """DC's per-MATCH rates converted to per-minute base hazards."""
+        """DC's per-match rates converted to per-minute base hazards."""
         lam_h, lam_a = self.dc.rates(home, away, neutral)
         return lam_h / _REGULATION_MIN, lam_a / _REGULATION_MIN
 
@@ -228,7 +228,7 @@ class EventSimModel:
         The signature is (home, away, neutral) so it plugs straight into the
         ablation harness; `knockout` is an extra keyword the backtest can pass to
         switch on extra time. A 120'-level match is a draw, matching the project's
-        outcome rules (no shootout modelling needed)."""
+        outcome rules, with no shootout modelling needed."""
         gh, ga = self.score_distribution(home, away, neutral, knockout=knockout)
         n = len(gh)
         p_home = float(np.count_nonzero(gh > ga)) / n

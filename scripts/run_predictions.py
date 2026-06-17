@@ -402,13 +402,13 @@ def write_formal_outputs(
         "date", "home", "away", "dc_p_home", "dc_p_draw", "dc_p_away",
         "top_scorelines", "p_over_2_5",
     )
-    md = f"""# octopaul forecast — {out_dir.name}
+    md = f"""# octopaul forecast: {out_dir.name}
 
 `git {meta["git_head"][:10]}` · data through **{meta["data_cutoff_date"]}** · {meta["sims"]:,} simulations · seed {meta["seed"]}
 
 Model: {meta["model"]}
 
-## Tournament — top 12 by championship probability
+## Tournament: top 12 by championship probability
 
 {_md_table(top, {"p_advance_r32": pct, "p_qf": pct, "p_sf": pct, "p_final": pct, "p_champion": pct})}
 

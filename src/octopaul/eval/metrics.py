@@ -1,9 +1,9 @@
 """Proper scoring rules for probabilistic forecasts, plus odds de-vigging.
 
-Brier is the full multiclass sum-of-squares (0 best, 2 worst), not the halved
-variant. RPS assumes a meaningful outcome order — for 1X2 that is (home, draw,
-away). De-vigging uses proportional normalization (ignores favourite-longshot
-bias).
+Brier is the full multiclass sum-of-squares, 0 best, 2 worst, not the halved
+variant. RPS assumes a meaningful outcome order; for 1X2 that is (home, draw,
+away). De-vigging uses proportional normalization and ignores favourite-longshot
+bias.
 """
 
 import numpy as np

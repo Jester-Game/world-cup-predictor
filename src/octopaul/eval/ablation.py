@@ -2,9 +2,9 @@
 matches with the same proper scoring rules.
 
 Every model is a callable probs(home, away, neutral) -> (pH, pD, pA), so all
-layers plug into one comparable table. A 'uniform' (1/3, 1/3, 1/3) reference is
+layers plug into one comparable table. A uniform (1/3, 1/3, 1/3) reference is
 always added. The harness fits nothing and knows no cutoffs; leakage discipline
-lives with the caller (`assert_no_leakage` makes the check one line).
+lives with the caller, where `assert_no_leakage` makes the check one line.
 """
 
 from __future__ import annotations
@@ -45,10 +45,10 @@ def score_models(
     """Score every model on every match.
 
     `matches` must carry REQUIRED_COLS; `outcome_idx` is 0/1/2 for
-    home-win/draw/away-win (a penalty shootout counts as a draw). Other columns
-    pass through. Returns (per_match, summary): per_match is one row per
-    (match, model) with metrics; summary is mean metrics per model sorted by
-    brier, including the 'uniform' reference.
+    home-win/draw/away-win, where a penalty shootout counts as a draw. Other
+    columns pass through. Returns (per_match, summary): per_match is one row per
+    match and model with metrics; summary is mean metrics per model sorted by
+    brier, including the uniform reference.
     """
     missing = [c for c in REQUIRED_COLS if c not in matches.columns]
     if missing:
@@ -88,7 +88,7 @@ def score_models(
 
 
 def summarize(per_match: pl.DataFrame) -> pl.DataFrame:
-    """Mean metrics per model from a per-match long table (or a filtered subset)."""
+    """Mean metrics per model from a per-match long table or a filtered subset."""
     return (
         per_match.group_by("model")
         .agg(

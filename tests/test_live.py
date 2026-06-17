@@ -1,4 +1,4 @@
-"""octopaul.ingest.live merge logic — fully synthetic, no network calls.
+"""octopaul.ingest.live merge logic, fully synthetic, no network calls.
 
 current_played() and _parse_scoreboard() are exercised with hand-built
 frames/payloads so the precedence rules (martj42 wins, fixture inheritance,

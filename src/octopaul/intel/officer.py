@@ -1,7 +1,7 @@
 """Intelligence officer: web-searches team news, returns structured availability.
 
-Stage 1 (SCOUT_MODEL) web-searches server-side; stage 2 (EXTRACT_MODEL) converts
-findings to strict JSON. Status values are what sources REPORT, not ground truth;
+Stage 1, SCOUT_MODEL, web-searches server-side; stage 2, EXTRACT_MODEL, converts
+findings to strict JSON. Status values are what sources report, not ground truth;
 the raw report is kept alongside for audit.
 """
 
@@ -11,7 +11,7 @@ import json
 from octopaul.config import PROCESSED
 from octopaul.intel.groq_client import EXTRACT_MODEL, SCOUT_MODEL, chat, text_of
 
-# Aliases -> canonical national-team names (keeps the web search tight).
+# Aliases -> canonical national-team names, keeps the web search tight.
 _TEAM_ALIASES = {
     "usa": "United States", "us": "United States", "usmnt": "United States",
     "uk": "England", "korea": "South Korea", "holland": "Netherlands",
@@ -28,10 +28,10 @@ def normalize_team(team: str) -> str:
 SCOUT_PROMPT = (
     "Search recent news (last ~3 days) about the {team} men's national soccer "
     "team's squad for the 2026 FIFA World Cup. In one concise summary report "
-    "only availability-relevant facts the sources actually state — injuries, "
+    "only availability-relevant facts the sources actually state: injuries, "
     "suspensions, fitness doubts, returns to fitness, and projected starting XI "
-    "or selection debates — naming the player and the source for each. Keep it "
-    "brief (a short list, not long quotes). If the sources show no significant "
+    "or selection debates, naming the player and the source for each. Keep it "
+    "brief, a short list, not long quotes. If the sources show no significant "
     "news, say exactly that."
 )
 
@@ -82,7 +82,7 @@ def scout(team: str) -> dict:
         "executed_tools": tools,
         "unavailable": unavailable is not None,
     }
-    # Always persist (success or degraded).
+    # Always persist, success or degraded.
     intel_dir = PROCESSED / "intel"
     intel_dir.mkdir(parents=True, exist_ok=True)
     path = intel_dir / f"{dt.date.today()}_{team.replace(' ', '_')}.json"

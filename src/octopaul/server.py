@@ -3,11 +3,11 @@
   GET  /                   dashboard (rebuilt per request, dynamic panels on)
   GET  /api/live           ESPN scoreboard, live (cached 30s to be polite)
   GET  /api/odds           newest SAVED odds snapshot (no API spend)
-  POST /api/odds/refresh   fetch a fresh snapshot — SPENDS 2 of 500 monthly credits
+  POST /api/odds/refresh   fetch a fresh snapshot, SPENDS 2 of 500 monthly credits
   GET  /api/players?q=     player stats rows (substring filter on player/team)
   POST /api/scout          {"team": ...} -> LLM officer report (20-40s, Groq)
   POST /api/simulate       {"sims": N} -> exploratory in-memory Monte Carlo;
-                           NOT written to predictions/ — the committed record
+                           NOT written to predictions/. The committed record
                            comes only from `octopaul predict` / `daily`
   GET  /api/log?n=50       tail of the operations log
 """

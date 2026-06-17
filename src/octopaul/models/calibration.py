@@ -8,15 +8,15 @@ scripts/ablate_calibration.py.
 
 Three maps, each reducing to the identity (raw DC) at its null parameter:
 
-1. TemperatureScaling — p_i' ∝ p_i^(1/T). T > 1 softens, T < 1 sharpens.
+1. TemperatureScaling. p_i' ∝ p_i^(1/T). T > 1 softens, T < 1 sharpens.
    Null T = 1. Directly tests the overconfidence hypothesis.
 
-2. ShrinkageCalibration — p' = (1 - a)·p + a·r toward a fixed base-rate r (the
-   pre-cutoff empirical H/D/A frequencies). Null a = 0.
+2. ShrinkageCalibration. p' = (1 - a)·p + a·r toward a fixed base-rate r, the
+   pre-cutoff empirical H/D/A frequencies. Null a = 0.
 
-3. PlattCalibration — matrix Platt z = W·ln(p) + b, p' = softmax(z), 3×3 W and
+3. PlattCalibration. Matrix Platt z = W·ln(p) + b, p' = softmax(z), 3×3 W and
    3-vector b. Null W = I, b = 0. The most expressive map; the only one that
-   can lift draw mass conditionally (draw-targeted recalibration).
+   can lift draw mass conditionally.
 
 The `fit_*` functions minimize mean log-loss by L-BFGS-B. The CALLER must keep
 the DC probs out-of-sample for the validation matches (yearly time folds);
@@ -232,7 +232,7 @@ class PlattCalibration:
     """3-class matrix Platt: z = W·ln(p) + b, p' = softmax(z).
 
     W = I, b = 0 is the identity. The draw row of W and draw bias lift draw mass,
-    possibly conditionally — the draw-targeted recalibration.
+    possibly conditionally. This is the draw-targeted recalibration.
     """
 
     weight: np.ndarray = field(default_factory=lambda: np.eye(3))

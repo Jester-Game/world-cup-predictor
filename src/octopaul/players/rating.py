@@ -1,4 +1,4 @@
-"""M1 player rating v1 — heuristic, deliberately NOT wired into predictions.
+"""M1 player rating v1: heuristic, deliberately not wired into predictions.
 
 rating = z-score of log10(latest market value); team strength v1 = mean rating
 of the squad's top 18, with coverage columns flagging missing-data teams.
@@ -53,7 +53,7 @@ def main() -> None:
     print(f"player_ratings.csv: {ratings.height} rows "
           f"({ratings['rating'].null_count()} without market value -> null rating)")
     with pl.Config(tbl_rows=12):
-        print("\nTeam strength v1 (top 12) — heuristic, unwired:")
+        print("\nTeam strength v1 (top 12), heuristic, unwired:")
         print(team.head(12))
         print("\nLowest coverage (least trustworthy aggregates):")
         print(team.sort("value_coverage").head(6))

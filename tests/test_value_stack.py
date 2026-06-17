@@ -165,7 +165,7 @@ def test_squad_log_values_top_n_recency_and_min_players():
 
 def test_squad_log_values_ignore_poisoned_future_valuation():
     """A valuation dated after the query date must not change the
-    aggregate, no matter how large — the no-leakage guard."""
+    aggregate, no matter how large, the no-leakage guard."""
     cutoff = dt.date(2022, 11, 19)
     link, valuations, queries = _toy_market(cutoff)
     kwargs = dict(top_n=2, active_days=540, min_players=2)

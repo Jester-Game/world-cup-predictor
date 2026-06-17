@@ -4,7 +4,7 @@ Teams equal on points are separated, in order, by: (1) head-to-head points, GD,
 GF over the matches between the tied teams, re-applied to still-tied subsets;
 (2) overall GD, GF, conduct score; (3) FIFA World Ranking editions.
 
-Approximation, stated honestly: conduct score (2f) and FIFA ranking (3) are NOT
+Approximation, stated honestly: conduct score 2f and FIFA ranking 3 are not
 modeled; teams still tied after that go to a random draw via the supplied rng.
 """
 
@@ -33,7 +33,7 @@ def rank_key(record: TeamRecord) -> tuple[int, int, int]:
 
 
 def group_table(results: list[Result], teams: list[str]) -> dict[str, TeamRecord]:
-    """Stats per team (zero rows for teams without results); unknown teams and
+    """Stats per team, zero rows for teams without results; unknown teams and
     negative scores raise."""
     stats = {t: [0, 0, 0, 0, 0, 0, 0] for t in teams}
     for team1, team2, goals1, goals2 in results:
@@ -81,7 +81,7 @@ def _order_on_points_tie(
 ) -> list[str]:
     """Order teams level on points per Article 13 steps 1-2: head-to-head
     points/GD/GF among `tied`, re-applied to still-tied subsets, then overall
-    GD, GF, then rng (see module docstring)."""
+    GD, GF, then rng. See the module docstring."""
     members = set(tied)
     h2h = group_table(
         [m for m in results if m[0] in members and m[1] in members], sorted(members)
@@ -106,8 +106,8 @@ def _order_on_points_tie(
 def settle_group(
     results: list[Result], teams: list[str], rng: np.random.Generator
 ) -> list[TeamRecord]:
-    """Full ranking of `teams`, best first; records carry overall (not
-    head-to-head) stats. Partial result sets are allowed."""
+    """Full ranking of `teams`, best first; records carry overall stats, not
+    head-to-head. Partial result sets are allowed."""
     if len(set(teams)) != len(teams):
         raise ValueError(f"duplicate team in {teams}")
     table = group_table(results, teams)

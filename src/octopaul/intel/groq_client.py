@@ -1,12 +1,11 @@
 """Minimal Groq API client (OpenAI-compatible), stdlib only. Never log the key."""
 
 import json
-import os
 import time
 import urllib.error
 import urllib.request
 
-from octopaul.config import PROJECT_ROOT
+from octopaul.config import PROJECT_ROOT, get_key
 
 API = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -16,17 +15,13 @@ CRITIC_MODEL = "llama-3.3-70b-versatile" # face-validity reviews
 
 
 def _key() -> str:
-    # .env is authoritative, checked before the ambient environment.
-    env = PROJECT_ROOT / ".env"
-    if env.exists():
-        for line in env.read_text().splitlines():
-            if line.startswith("GROQ_API_KEY="):
-                k = line.split("=", 1)[1].strip()
-                if k:
-                    return k
-    k = os.environ.get("GROQ_API_KEY")
+    # .env first, then the environment. Needed only for scout.
+    k = get_key("GROQ_API_KEY", PROJECT_ROOT)
     if not k:
-        raise RuntimeError("GROQ_API_KEY not found in .env or environment")
+        raise RuntimeError(
+            "GROQ_API_KEY not set. Put it in .env (GROQ_API_KEY=...). "
+            "Get a free key at console.groq.com."
+        )
     return k
 
 

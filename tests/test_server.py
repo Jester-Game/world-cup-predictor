@@ -1,4 +1,4 @@
-"""Server + oplog tests — function-level, no sockets, no network."""
+"""Server + oplog tests, function-level, no sockets, no network."""
 
 import json
 

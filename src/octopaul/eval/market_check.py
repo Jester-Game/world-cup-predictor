@@ -1,12 +1,12 @@
 """Market sanity comparison: model tournament probabilities vs de-vigged outright odds.
 
-De-vig: per team take the median implied probability (1/decimal price) across
+De-vig: per team take the median implied probability, 1/decimal price, across
 books, then proportionally normalize the medians to sum to 1. Market names are
 bridged to martj42 via octopaul.tournament.names.to_martj42.
 
-Severity: structural problems (probabilities not summing to 1, negatives,
-market teams absent from the model, hosts with no home effect) are CRITICAL;
-model-vs-market disagreement (ratio > 3 or < 1/3) is MINOR, only documented.
+Severity: structural problems are CRITICAL, namely probabilities not summing to
+1, negatives, market teams absent from the model, and hosts with no home effect;
+model-vs-market disagreement with ratio > 3 or < 1/3 is MINOR, only documented.
 """
 
 import datetime as dt
@@ -28,7 +28,7 @@ PROB_COLS = ("p_advance_r32", "p_r16", "p_qf", "p_sf", "p_final", "p_champion")
 
 
 def latest_predictions_dir() -> Path:
-    """Newest predictions/<UTC-ISO-minutes> directory (ISO stamps sort lexically)."""
+    """Newest predictions/<UTC-ISO-minutes> directory; ISO stamps sort lexically."""
     dirs = sorted(p for p in PREDICTIONS.iterdir() if p.is_dir())
     if not dirs:
         raise FileNotFoundError(f"no prediction runs under {PREDICTIONS}")
@@ -36,8 +36,8 @@ def latest_predictions_dir() -> Path:
 
 
 def market_outright_probs(snapshot: Path) -> pl.DataFrame:
-    """De-vigged champion probabilities from one outright snapshot: team
-    (martj42 names), market_p (sums to 1), n_books."""
+    """De-vigged champion probabilities from one outright snapshot: team in
+    martj42 names, market_p summing to 1, n_books."""
     events = json.loads(snapshot.read_text())
     if len(events) != 1:
         raise ValueError(f"{snapshot.name}: expected 1 outright event, got {len(events)}")
@@ -74,8 +74,8 @@ def comparison_table(
 ) -> pl.DataFrame:
     """Model vs market champion probabilities for the market's top_n teams.
 
-    ratio = model / market; teams missing from the model join as null (surfaced
-    by structural_flags).
+    ratio = model / market; teams missing from the model join as null, surfaced
+    by structural_flags.
     """
     return (
         market.sort("market_p", descending=True)
@@ -99,7 +99,7 @@ def structural_flags(
     """CRITICAL-severity structural problems; empty list means clean.
 
     host_fixtures: martj42 2026 group fixtures involving HOSTS with a `neutral`
-    column. An all-neutral host (or zero home_adv) means zero host home effect.
+    column. An all-neutral host, or zero home_adv, means zero host home effect.
     """
     flags = []
     champ_sum = model["p_champion"].sum()
@@ -132,7 +132,7 @@ def structural_flags(
 
 
 def disagreement_flags(table: pl.DataFrame) -> list[str]:
-    """MINOR-severity model-vs-market disagreements (ratio > 3x or < 1/3x)."""
+    """MINOR-severity model-vs-market disagreements, ratio > 3x or < 1/3x."""
     off = table.filter(
         (pl.col("ratio") > RATIO_HI) | (pl.col("ratio") < RATIO_LO)
     ).drop_nulls("ratio")
@@ -146,7 +146,7 @@ def disagreement_flags(table: pl.DataFrame) -> list[str]:
 def upcoming_coverage(
     upcoming: pl.DataFrame, schedule: pl.DataFrame, dates: list[dt.date]
 ) -> list[str]:
-    """Scheduled fixtures on `dates` absent from match_probs_upcoming (martj42 names)."""
+    """Scheduled fixtures on `dates` absent from match_probs_upcoming, martj42 names."""
     have = {(r["date"], r["home"], r["away"]) for r in upcoming.iter_rows(named=True)}
     missing = []
     for row in schedule.filter(pl.col("date").is_in(dates)).iter_rows(named=True):

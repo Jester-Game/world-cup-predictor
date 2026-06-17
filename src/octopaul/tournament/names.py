@@ -1,6 +1,6 @@
 """Team-name bridge: external namespaces -> martj42 results namespace.
 
-Explicit overrides only (no fuzzy matching). wc_team_map() resolves strictly:
+Explicit overrides only, no fuzzy matching. wc_team_map() resolves strictly:
 every schedule team must map to a name present in both martj42 and the martj42
 2026 World Cup fixtures, else it raises listing the offenders.
 """
@@ -27,7 +27,7 @@ _EXPLICIT = {
 
 
 def to_martj42(name: str) -> str:
-    """Best-effort single-name translation (no existence check)."""
+    """Best-effort single-name translation, no existence check."""
     return _EXPLICIT.get(name, name)
 
 
@@ -69,7 +69,7 @@ def group_teams(
     schedule_teams: pl.DataFrame | None = None,
     results: pl.DataFrame | None = None,
 ) -> dict[str, list[str]]:
-    """group letter 'A'..'L' -> the group's 4 teams in martj42 names."""
+    """group letter A..L -> the group's 4 teams in martj42 names."""
     teams = schedule_teams if schedule_teams is not None else schedule_mod.load_teams()
     mapping = wc_team_map(teams, results)
     out: dict[str, list[str]] = {}
