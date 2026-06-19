@@ -26,6 +26,7 @@ import numpy as np
 import polars as pl
 
 from octopaul.config import PREDICTIONS, PROJECT_ROOT
+from octopaul.eval import live_calibration
 from octopaul.features import venue
 from octopaul.ingest import live
 from octopaul.ingest import results as results_mod
@@ -320,7 +321,7 @@ def p_over(matrix: np.ndarray, line: float = 2.5) -> float:
     return float(matrix[totals > line].sum())
 
 
-def upcoming_match_probs(inputs: dict) -> pl.DataFrame:
+def upcoming_match_probs(inputs: dict, t_apply: float = 1.0) -> pl.DataFrame:
     dc, elo, today = inputs["dc"], inputs["elo"], inputs["today"]
     rows = []
     for f in inputs["fixtures"]:
@@ -328,6 +329,9 @@ def upcoming_match_probs(inputs: dict) -> pl.DataFrame:
             continue
         delta = f["alt_delta"]
         p_h, p_d, p_a = dc.outcome_probs(f["home"], f["away"], f["neutral"], lam_delta=delta)
+        # Gated live calibration. t_apply is 1.0 (identity) until the live
+        # leave-one-out gate opens.
+        p_h, p_d, p_a = live_calibration.apply_to_hda(p_h, p_d, p_a, t_apply)
         m = dc.score_matrix(f["home"], f["away"], f["neutral"], MAX_GOALS, lam_delta=delta)
         rows.append(
             {
@@ -448,7 +452,8 @@ def main() -> None:
 
     probs = tournament_probs(counts, args.sims)
     sanity_check(probs)
-    upcoming = upcoming_match_probs(inputs)
+    cal = live_calibration.fit_live()
+    upcoming = upcoming_match_probs(inputs, t_apply=cal["t_apply"])
     bracket_proj = project_bracket(slot_app, args.sims)
 
     now = dt.datetime.now(dt.timezone.utc)
@@ -482,6 +487,7 @@ def main() -> None:
             "nll": dc.nll,
         },
         "sim_wall_clock_seconds": round(sim_seconds, 2),
+        "live_calibration": cal,
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     write_formal_outputs(out_dir, probs, upcoming, meta)

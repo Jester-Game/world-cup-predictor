@@ -11,6 +11,7 @@ Commands:
   daily     update -> predict -> score -> sheet, stopping at first failure
   scout     LLM intelligence officer: web-search injury/lineup news for a team
   dashboard build dashboard/index.html from the latest artifacts and open it
+  calibrate fit and report the live calibration on scored matches
   serve     run the local interactive dashboard server (http://127.0.0.1:8765)
   keys      report which optional API keys are configured, never the values
   sim       exploratory in-memory Monte Carlo, NOT the committed forecast
@@ -111,6 +112,7 @@ def cmd_scout(team: str) -> int:
 def cmd_daily(sims: int) -> int:
     steps: list[tuple[str, object]] = [
         ("update", cmd_update),
+        ("calibrate", lambda: _script("calibrate_live.py")),
         ("predict", lambda: _script("run_predictions.py", "--sims", str(sims))),
         ("score", lambda: _script("score_predictions.py")),
         ("sheet", lambda: _script("money_sheet.py")),
@@ -191,6 +193,7 @@ def main() -> None:
     p_scout = sub.add_parser("scout")
     p_scout.add_argument("team")
     sub.add_parser("dashboard")
+    sub.add_parser("calibrate")
     p_serve = sub.add_parser("serve")
     p_serve.add_argument("--port", type=int, default=8765)
     sub.add_parser("keys")
@@ -212,6 +215,7 @@ def main() -> None:
         "daily": lambda: cmd_daily(args.sims),
         "scout": lambda: cmd_scout(args.team),
         "dashboard": lambda: (_script("build_dashboard.py") or subprocess.call(["open", str(PROJECT_ROOT / "dashboard" / "index.html")])),
+        "calibrate": lambda: _script("calibrate_live.py"),
         "serve": lambda: __import__("octopaul.server", fromlist=["main"]).main(args.port),
         "keys": lambda: cmd_keys(),
         "sim": lambda: cmd_sim(args.sims, args.seed),
