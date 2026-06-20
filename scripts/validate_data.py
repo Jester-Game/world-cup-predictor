@@ -27,10 +27,17 @@ def main() -> int:
     res = results.load_results()
     pld = results.played(res)
     fx = results.wc2026_fixtures(res)
+    wc_played = pld.filter(
+        (pl.col("tournament") == "FIFA World Cup") & (pl.col("date") >= pl.date(2026, 6, 1))
+    )
+    wc_total = fx.height + wc_played.height
     dmin, dmax = pld["date"].min(), pld["date"].max()
     check("results rows", res.height > 49_000, f"{res.height} total, {pld.height} played")
     check("date range", str(dmax) >= "2026-06-01", f"{dmin} -> {dmax}")
-    check("2026 WC fixtures embedded", fx.height >= 70, f"{fx.height} future fixture rows")
+    # Total WC2026 schedule, robust as the tournament plays out (future shrinks,
+    # played grows). Group stage is 72 matches; knockouts join martj42 later.
+    check("2026 WC schedule embedded", wc_total >= 70,
+          f"{wc_total} total ({wc_played.height} played, {fx.height} upcoming)")
     gs = results.load_goalscorers()
     check("goalscorers minutes", gs["minute"].null_count() < gs.height * 0.1,
           f"{gs.height} goals, {gs['minute'].null_count()} null minutes")
