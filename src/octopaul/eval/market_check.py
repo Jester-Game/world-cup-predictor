@@ -173,7 +173,12 @@ def main() -> None:
     table = comparison_table(model, market)
     print(table)
 
-    host_fixtures = results_mod.wc2026_fixtures(results_mod.load_results())
+    # All WC2026 group matches, played or upcoming, so the host-home-effect
+    # check still finds host fixtures once the hosts finish their group games.
+    res = results_mod.load_results()
+    host_fixtures = res.filter(
+        (pl.col("tournament") == "FIFA World Cup") & (pl.col("date") >= pl.date(2026, 6, 1))
+    )
     critical = structural_flags(
         model, market, meta["dixon_coles"]["home_adv"], host_fixtures
     )

@@ -53,14 +53,19 @@ def wc_team_map(
             f"{unresolved}; add explicit overrides to octopaul.tournament.names"
         )
 
-    fx = results_mod.wc2026_fixtures(res)
-    fixture_teams = set(fx["home_team"].to_list()) | set(fx["away_team"].to_list())
-    if fixture_teams and set(mapping.values()) != fixture_teams:
-        missing = sorted(fixture_teams - set(mapping.values()))
-        extra = sorted(set(mapping.values()) - fixture_teams)
+    # Every team appearing in a WC2026 match (played or upcoming) must be in the
+    # mapping. As the tournament plays out, teams whose games are all done drop
+    # out of the upcoming fixtures, so we validate against all WC2026 matches,
+    # not just the upcoming ones. A mapping that also covers finished teams is
+    # correct, so only missing teams are an error.
+    wc = res.filter(
+        (pl.col("tournament") == "FIFA World Cup") & (pl.col("date") >= pl.date(2026, 6, 1))
+    )
+    wc_teams = set(wc["home_team"].to_list()) | set(wc["away_team"].to_list())
+    missing = sorted(wc_teams - set(mapping.values()))
+    if missing:
         raise ValueError(
-            f"mapped teams do not match martj42 2026 fixture teams "
-            f"(missing {missing}, extra {extra})"
+            f"WC2026 match teams not covered by the schedule mapping: {missing}"
         )
     return mapping
 

@@ -169,7 +169,12 @@ def test_real_structural_flags_clean(real_market, real_model):
     from octopaul.ingest import results as results_mod
 
     meta = json.loads((market_check.latest_predictions_dir() / "meta.json").read_text())
-    fixtures = results_mod.wc2026_fixtures(results_mod.load_results())
+    # All WC2026 group matches (played or upcoming), so the host check is robust
+    # once the hosts finish their group stage.
+    res = results_mod.load_results()
+    fixtures = res.filter(
+        (pl.col("tournament") == "FIFA World Cup") & (pl.col("date") >= pl.date(2026, 6, 1))
+    )
     flags = market_check.structural_flags(
         real_model, real_market, meta["dixon_coles"]["home_adv"], fixtures
     )
