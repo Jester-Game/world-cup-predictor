@@ -113,8 +113,10 @@ def test_upcoming_match_probs(sim_run):
         (pl.col("dc_p_home") + pl.col("dc_p_draw") + pl.col("dc_p_away"))
     ).to_series()
     assert ((sums - 1.0).abs() < 1e-9).all()
+    # Group stage covers a 72h window; knockouts post the full determined slate
+    # (one round spans ~4 days, plus at most the next round's settled slots).
     span = (up["date"].max() - up["date"].min()).days
-    assert span <= 2
+    assert span <= 8
     assert all(SCORELINES_RE.match(s) for s in up["top_scorelines"].to_list())
     assert up["p_over_2_5"].min() >= 0.0 and up["p_over_2_5"].max() <= 1.0
 

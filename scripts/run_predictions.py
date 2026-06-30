@@ -75,6 +75,73 @@ def _win_stage(match_no: int) -> str:
     return "champion"
 
 
+def knockout_state(res, teams_by_group: dict, ko_fixtures: list[dict]) -> tuple[dict, dict]:
+    """Real knockout state from martj42 once the bracket sets.
+
+    Returns (winners_by_pair, no_by_pair):
+      winners_by_pair  frozenset{home, away} -> winner of a PLAYED knockout match,
+                       penalties resolved from shootouts.csv (a 1-1 that went to
+                       pens is a draw in results.csv; the advancer is elsewhere).
+      no_by_pair       frozenset{teamA, teamB} -> schedule match number for every
+                       knockout slot whose two teams are already determined. Built
+                       from resolve_r32 (verified to reproduce the real R32) plus
+                       any later-round slot whose feeders have a recorded winner.
+    """
+    shootouts = results_mod.load_shootouts()
+    so_winner = {
+        (r["date"], r["home_team"], r["away_team"]): r["winner"]
+        for r in shootouts.iter_rows(named=True)
+    }
+    winners_by_pair: dict = {}
+    for f in ko_fixtures:
+        if f["hg"] is None:
+            continue
+        if f["hg"] != f["ag"]:
+            won = f["home"] if f["hg"] > f["ag"] else f["away"]
+        else:
+            won = so_winner.get((f["date"], f["home"], f["away"]))
+            if won is None:
+                raise ValueError(
+                    f"drawn knockout {f['home']} v {f['away']} {f['date']} has no "
+                    f"shootout winner in shootouts.csv"
+                )
+        winners_by_pair[frozenset((f["home"], f["away"]))] = won
+
+    # Deterministic bracket from the settled groups; rng only breaks exact ties,
+    # which the played groups do not have (resolve_r32 verified == real R32).
+    rng = np.random.default_rng(0)
+    team_to_group = {t: g for g, ts in teams_by_group.items() for t in ts}
+    wc = res.filter(
+        (pl.col("tournament") == "FIFA World Cup") & (pl.col("date") >= pl.date(2026, 6, 1))
+    )
+    per_group: dict[str, list] = {g: [] for g in teams_by_group}
+    for row in wc.iter_rows(named=True):
+        gh = team_to_group.get(row["home_team"])
+        ga = team_to_group.get(row["away_team"])
+        if gh is not None and gh == ga and row["home_score"] is not None:
+            per_group[gh].append(
+                (row["home_team"], row["away_team"], row["home_score"], row["away_score"])
+            )
+    standings = {g: settle_group(per_group[g], teams_by_group[g], rng) for g in teams_by_group}
+    r32_teams = {no: (t1, t2) for no, t1, t2 in bracket.resolve_r32(standings, rng)}
+    no_by_pair = {frozenset(pair): no for no, pair in r32_teams.items()}
+
+    results_so_far = {
+        no: winners_by_pair[frozenset(pair)]
+        for no, pair in r32_teams.items()
+        if frozenset(pair) in winners_by_pair
+    }
+    for no in range(bracket.R32_LAST + 1, bracket.FINAL + 1):
+        if no == 103:  # third-place playoff, not modeled
+            continue
+        try:
+            pair = bracket.participants(no, r32_teams, results_so_far)
+        except (ValueError, KeyError):
+            continue  # feeders undecided, slot not determined yet
+        no_by_pair[frozenset(pair)] = no
+    return winners_by_pair, no_by_pair
+
+
 def load_inputs(today: dt.date | None = None) -> dict:
     if today is None:
         today = dt.datetime.now(dt.timezone.utc).date()
@@ -101,39 +168,53 @@ def load_inputs(today: dt.date | None = None) -> dict:
     wc = res.filter(
         (pl.col("tournament") == "FIFA World Cup") & (pl.col("date") >= pl.date(2026, 6, 1))
     )
-    fixtures = []
+    # martj42 carries the 72 group fixtures and, once the bracket sets, the real
+    # knockout fixtures too. Group fixtures feed the group simulation; knockout
+    # fixtures feed the live bracket (played results pinned) and the per-match
+    # knockout forecasts. Splitting on group membership keeps each on its own path.
+    group_fixtures = []
+    ko_fixtures = []
     for row in wc.iter_rows(named=True):
         gh, ga = team_to_group.get(row["home_team"]), team_to_group.get(row["away_team"])
-        if gh is None or ga is None or gh != ga:
-            raise ValueError(
-                f"fixture {row['home_team']} v {row['away_team']} does not sit in one group"
+        if gh is not None and ga is not None and gh == ga:
+            venue_elev = venue.city_elevation(row["city"])[0]
+            # Gate altitude effect at 1000 m (same as the KO path).
+            delta = (
+                venue.altitude_goal_delta(
+                    home_elev.get(row["home_team"], venue.DEFAULT_LOWLAND_M),
+                    home_elev.get(row["away_team"], venue.DEFAULT_LOWLAND_M),
+                    venue_elev,
+                )
+                if venue_elev >= 1000
+                else (0.0, 0.0)
             )
-        venue_elev = venue.city_elevation(row["city"])[0]
-        # Gate altitude effect at 1000 m (same as the KO path).
-        delta = (
-            venue.altitude_goal_delta(
-                home_elev.get(row["home_team"], venue.DEFAULT_LOWLAND_M),
-                home_elev.get(row["away_team"], venue.DEFAULT_LOWLAND_M),
-                venue_elev,
+            group_fixtures.append(
+                {
+                    "group": gh,
+                    "date": row["date"],
+                    "home": row["home_team"],
+                    "away": row["away_team"],
+                    "neutral": row["neutral"],
+                    "hg": row["home_score"],
+                    "ag": row["away_score"],
+                    "alt_delta": delta,
+                }
             )
-            if venue_elev >= 1000
-            else (0.0, 0.0)
-        )
-        fixtures.append(
-            {
-                "group": gh,
-                "date": row["date"],
-                "home": row["home_team"],
-                "away": row["away_team"],
-                "neutral": row["neutral"],
-                "hg": row["home_score"],
-                "ag": row["away_score"],
-                "alt_delta": delta,
-            }
-        )
-    per_group = {g: sum(f["group"] == g for f in fixtures) for g in teams_by_group}
+        else:
+            ko_fixtures.append(
+                {
+                    "date": row["date"],
+                    "home": row["home_team"],
+                    "away": row["away_team"],
+                    "hg": row["home_score"],
+                    "ag": row["away_score"],
+                }
+            )
+    per_group = {g: sum(f["group"] == g for f in group_fixtures) for g in teams_by_group}
     if any(n != 6 for n in per_group.values()):
-        raise ValueError(f"expected 6 fixtures per group, got {per_group}")
+        raise ValueError(f"expected 6 group fixtures per group, got {per_group}")
+
+    ko_winners_by_pair, ko_no_by_pair = knockout_state(res, teams_by_group, ko_fixtures)
 
     # Knockout venue elevations per match number (fixed by the schedule).
     stad = schedule_mod.load_stadiums()
@@ -150,7 +231,10 @@ def load_inputs(today: dt.date | None = None) -> dict:
         "elo": elo,
         "dc": dc,
         "teams_by_group": teams_by_group,
-        "fixtures": fixtures,
+        "group_fixtures": group_fixtures,
+        "ko_fixtures": ko_fixtures,
+        "ko_winners_by_pair": ko_winners_by_pair,
+        "ko_no_by_pair": ko_no_by_pair,
         "ko_hosts": knockout_hosts(),
         "home_elev": home_elev,
         "ko_venue_elev": ko_venue_elev,
@@ -204,8 +288,9 @@ def simulate(
             elo_cache[key] = p
         return p
 
-    fixed = [f for f in inputs["fixtures"] if f["hg"] is not None]
-    open_fx = [f for f in inputs["fixtures"] if f["hg"] is None]
+    ko_winners_by_pair = inputs.get("ko_winners_by_pair", {})
+    fixed = [f for f in inputs["group_fixtures"] if f["hg"] is not None]
+    open_fx = [f for f in inputs["group_fixtures"] if f["hg"] is None]
     draws = np.empty((len(open_fx), n_sims), dtype=np.int64)
     for k, f in enumerate(open_fx):
         draws[k] = np.searchsorted(
@@ -248,12 +333,16 @@ def simulate(
             if host == away:  # host nation to DC home side
                 home, away = away, home
             neutral = home != host
-            idx = int(np.searchsorted(cum(home, away, neutral, ko_delta(home, away, no)), rng.random()))
-            hg, ag = idx // N_SIDE, idx % N_SIDE
-            if hg != ag:
-                won = home if hg > ag else away
+            actual = ko_winners_by_pair.get(frozenset((home, away)))
+            if actual is not None:  # real played knockout, pinned so the bracket is honest
+                won = actual
             else:
-                won = home if rng.random() < elo_p(home, away) else away
+                idx = int(np.searchsorted(cum(home, away, neutral, ko_delta(home, away, no)), rng.random()))
+                hg, ag = idx // N_SIDE, idx % N_SIDE
+                if hg != ag:
+                    won = home if hg > ag else away
+                else:
+                    won = home if rng.random() < elo_p(home, away) else away
             winners[no] = won
             counts[won][_win_stage(no)] += 1
     return counts
@@ -321,32 +410,81 @@ def p_over(matrix: np.ndarray, line: float = 2.5) -> float:
     return float(matrix[totals > line].sum())
 
 
+UPCOMING_SCHEMA = {
+    "date": pl.Date,
+    "home": pl.Utf8,
+    "away": pl.Utf8,
+    "dc_p_home": pl.Float64,
+    "dc_p_draw": pl.Float64,
+    "dc_p_away": pl.Float64,
+    "elo_expected_score": pl.Float64,
+    "top_scorelines": pl.Utf8,
+    "p_over_2_5": pl.Float64,
+}
+
+
 def upcoming_match_probs(inputs: dict, t_apply: float = 1.0) -> pl.DataFrame:
+    """Per-match forecasts for the unplayed fixtures we can name today.
+
+    Group stage: the next 72 hours of within-group fixtures. Knockouts: every
+    determined-but-unplayed bracket slot, the host (Mexico/US/Canada at a home
+    venue) taking the DC home side with altitude, everyone else neutral.
+    """
     dc, elo, today = inputs["dc"], inputs["elo"], inputs["today"]
     rows = []
-    for f in inputs["fixtures"]:
+    for f in inputs["group_fixtures"]:
         if f["hg"] is not None or not (today <= f["date"] <= today + dt.timedelta(days=2)):
             continue
-        delta = f["alt_delta"]
-        p_h, p_d, p_a = dc.outcome_probs(f["home"], f["away"], f["neutral"], lam_delta=delta)
-        # Gated live calibration. t_apply is 1.0 (identity) until the live
-        # leave-one-out gate opens.
-        p_h, p_d, p_a = live_calibration.apply_to_hda(p_h, p_d, p_a, t_apply)
-        m = dc.score_matrix(f["home"], f["away"], f["neutral"], MAX_GOALS, lam_delta=delta)
-        rows.append(
-            {
-                "date": f["date"],
-                "home": f["home"],
-                "away": f["away"],
-                "dc_p_home": p_h,
-                "dc_p_draw": p_d,
-                "dc_p_away": p_a,
-                "elo_expected_score": expected_score(elo[f["home"]], elo[f["away"]], f["neutral"]),
-                "top_scorelines": top_scorelines(m),
-                "p_over_2_5": p_over(m, 2.5),
-            }
+        rows.append(_match_row(dc, elo, f["date"], f["home"], f["away"], f["neutral"], f["alt_delta"], t_apply))
+
+    ko_hosts = inputs["ko_hosts"]
+    ko_venue_elev = inputs["ko_venue_elev"]
+    home_elev = inputs["home_elev"]
+    for f in inputs["ko_fixtures"]:
+        if f["hg"] is not None:  # already played
+            continue
+        no = inputs["ko_no_by_pair"].get(frozenset((f["home"], f["away"])))
+        if no is None:  # matchup not yet determined in our bracket
+            continue
+        home, away = f["home"], f["away"]
+        host = ko_hosts.get(no)
+        if host == away:  # host nation to the DC home side
+            home, away = away, home
+        neutral = home != host
+        elev = ko_venue_elev.get(no)
+        delta = (
+            venue.altitude_goal_delta(
+                home_elev.get(home, venue.DEFAULT_LOWLAND_M),
+                home_elev.get(away, venue.DEFAULT_LOWLAND_M),
+                elev,
+            )
+            if elev and elev >= 1000
+            else (0.0, 0.0)
         )
+        rows.append(_match_row(dc, elo, f["date"], home, away, neutral, delta, t_apply))
+
+    if not rows:
+        return pl.DataFrame(schema=UPCOMING_SCHEMA)
     return pl.DataFrame(rows).sort(["date", "home"])
+
+
+def _match_row(dc, elo, date, home, away, neutral, delta, t_apply):
+    p_h, p_d, p_a = dc.outcome_probs(home, away, neutral, lam_delta=delta)
+    # Gated live calibration. t_apply is 1.0 (identity) until the live
+    # leave-one-out gate opens.
+    p_h, p_d, p_a = live_calibration.apply_to_hda(p_h, p_d, p_a, t_apply)
+    m = dc.score_matrix(home, away, neutral, MAX_GOALS, lam_delta=delta)
+    return {
+        "date": date,
+        "home": home,
+        "away": away,
+        "dc_p_home": p_h,
+        "dc_p_draw": p_d,
+        "dc_p_away": p_a,
+        "elo_expected_score": expected_score(elo[home], elo[away], neutral),
+        "top_scorelines": top_scorelines(m),
+        "p_over_2_5": p_over(m, 2.5),
+    }
 
 
 def _cmd(args: list[str]) -> str:
@@ -416,7 +554,7 @@ Model: {meta["model"]}
 
 {_md_table(top, {"p_advance_r32": pct, "p_qf": pct, "p_sf": pct, "p_final": pct, "p_champion": pct})}
 
-## Upcoming matches (next 72h)
+## Upcoming matches
 
 {_md_table(up, {"dc_p_home": pct, "dc_p_draw": pct, "dc_p_away": pct, "p_over_2_5": pct})}
 
