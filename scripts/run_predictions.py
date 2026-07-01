@@ -34,6 +34,7 @@ from octopaul.ingest import schedule as schedule_mod
 from octopaul.models import dixon_coles
 from octopaul.models.elo import compute_elo, expected_score
 from octopaul.tournament import bracket
+from octopaul.tournament import names
 from octopaul.tournament.groups import settle_group
 from octopaul.tournament.names import group_teams
 
@@ -143,8 +144,9 @@ def knockout_state(res, teams_by_group: dict, ko_fixtures: list[dict]) -> tuple[
 
 
 def load_inputs(today: dt.date | None = None) -> dict:
+    now = dt.datetime.now(dt.timezone.utc)
     if today is None:
-        today = dt.datetime.now(dt.timezone.utc).date()
+        today = now.date()
     # martj42 + same-day ESPN finals.
     res = live.current_results()
     data_cutoff = results_mod.played(res).filter(pl.col("date") <= today)["date"].max()
@@ -216,17 +218,23 @@ def load_inputs(today: dt.date | None = None) -> dict:
 
     ko_winners_by_pair, ko_no_by_pair = knockout_state(res, teams_by_group, ko_fixtures)
 
-    # Knockout venue elevations per match number (fixed by the schedule).
+    # Knockout venue elevations and kickoff times per match number (fixed by the
+    # schedule). Kickoffs let us drop a knockout that has already started so we
+    # never publish a "forecast" for a match in progress.
     stad = schedule_mod.load_stadiums()
     cc_elev = {c: venue.city_elevation(c)[0] for c in stad["city"].to_list()}
     ko_venue_elev = {}
+    ko_kickoff = {}
     for idx, row in enumerate(schedule_mod.load_matches().iter_rows(named=True)):
         no = idx + 1
         if no >= bracket.R32_FIRST and row["ground"]:
             ko_venue_elev[no] = cc_elev.get(row["ground"], venue.city_elevation(row["ground"])[0])
+        if no >= bracket.R32_FIRST and row["kickoff_utc"]:
+            ko_kickoff[no] = dt.datetime.fromisoformat(row["kickoff_utc"].replace("Z", "+00:00"))
 
     return {
         "today": today,
+        "now": now,
         "data_cutoff": data_cutoff,
         "elo": elo,
         "dc": dc,
@@ -238,6 +246,7 @@ def load_inputs(today: dt.date | None = None) -> dict:
         "ko_hosts": knockout_hosts(),
         "home_elev": home_elev,
         "ko_venue_elev": ko_venue_elev,
+        "ko_kickoff": ko_kickoff,
     }
 
 
@@ -417,6 +426,8 @@ UPCOMING_SCHEMA = {
     "dc_p_home": pl.Float64,
     "dc_p_draw": pl.Float64,
     "dc_p_away": pl.Float64,
+    "p_adv_home": pl.Float64,
+    "p_adv_away": pl.Float64,
     "elo_expected_score": pl.Float64,
     "top_scorelines": pl.Utf8,
     "p_over_2_5": pl.Float64,
@@ -435,17 +446,21 @@ def upcoming_match_probs(inputs: dict, t_apply: float = 1.0) -> pl.DataFrame:
     for f in inputs["group_fixtures"]:
         if f["hg"] is not None or not (today <= f["date"] <= today + dt.timedelta(days=2)):
             continue
-        rows.append(_match_row(dc, elo, f["date"], f["home"], f["away"], f["neutral"], f["alt_delta"], t_apply))
+        rows.append(_match_row(dc, elo, f["date"], f["home"], f["away"], f["neutral"], f["alt_delta"], t_apply, knockout=False))
 
     ko_hosts = inputs["ko_hosts"]
     ko_venue_elev = inputs["ko_venue_elev"]
     home_elev = inputs["home_elev"]
+    now = inputs.get("now")
     for f in inputs["ko_fixtures"]:
         if f["hg"] is not None:  # already played
             continue
         no = inputs["ko_no_by_pair"].get(frozenset((f["home"], f["away"])))
         if no is None:  # matchup not yet determined in our bracket
             continue
+        kickoff = inputs.get("ko_kickoff", {}).get(no)
+        if now is not None and kickoff is not None and kickoff <= now:
+            continue  # already kicked off, not a pre-kickoff forecast
         home, away = f["home"], f["away"]
         host = ko_hosts.get(no)
         if host == away:  # host nation to the DC home side
@@ -461,19 +476,27 @@ def upcoming_match_probs(inputs: dict, t_apply: float = 1.0) -> pl.DataFrame:
             if elev and elev >= 1000
             else (0.0, 0.0)
         )
-        rows.append(_match_row(dc, elo, f["date"], home, away, neutral, delta, t_apply))
+        rows.append(_match_row(dc, elo, f["date"], home, away, neutral, delta, t_apply, knockout=True))
 
     if not rows:
         return pl.DataFrame(schema=UPCOMING_SCHEMA)
-    return pl.DataFrame(rows).sort(["date", "home"])
+    return pl.DataFrame(rows, schema=UPCOMING_SCHEMA).sort(["date", "home"])
 
 
-def _match_row(dc, elo, date, home, away, neutral, delta, t_apply):
+def _match_row(dc, elo, date, home, away, neutral, delta, t_apply, knockout):
     p_h, p_d, p_a = dc.outcome_probs(home, away, neutral, lam_delta=delta)
     # Gated live calibration. t_apply is 1.0 (identity) until the live
     # leave-one-out gate opens.
     p_h, p_d, p_a = live_calibration.apply_to_hda(p_h, p_d, p_a, t_apply)
     m = dc.score_matrix(home, away, neutral, MAX_GOALS, lam_delta=delta)
+    # Knockouts cannot draw. A 90-minute level goes to extra time then penalties,
+    # which the simulation settles with a neutral Elo coin; fold that in so
+    # p_adv_home + p_adv_away = 1. Group matches leave these null (draws stand).
+    p_adv_home = p_adv_away = None
+    if knockout:
+        coin = expected_score(elo[home], elo[away], neutral=True)
+        p_adv_home = p_h + p_d * coin
+        p_adv_away = p_a + p_d * (1.0 - coin)
     return {
         "date": date,
         "home": home,
@@ -481,6 +504,8 @@ def _match_row(dc, elo, date, home, away, neutral, delta, t_apply):
         "dc_p_home": p_h,
         "dc_p_draw": p_d,
         "dc_p_away": p_a,
+        "p_adv_home": p_adv_home,
+        "p_adv_away": p_adv_away,
         "elo_expected_score": expected_score(elo[home], elo[away], neutral),
         "top_scorelines": top_scorelines(m),
         "p_over_2_5": p_over(m, 2.5),
@@ -506,10 +531,76 @@ def _md_table(df: pl.DataFrame, fmt: dict[str, str] | None = None) -> str:
     return "\n".join(lines)
 
 
+def _likeliest(scorelines: str) -> str:
+    """Single most probable regulation scoreline, "2-1:8.7%|..." -> "2-1"."""
+    return scorelines.split(":", 1)[0] if scorelines else ""
+
+
+def _phase_line(teams_alive: int | None) -> str:
+    if not teams_alive or teams_alive < 2:
+        return "Group stage"
+    round_name = (
+        "Round of 32" if teams_alive > 16
+        else "Round of 16" if teams_alive > 8
+        else "Quarter-finals" if teams_alive > 4
+        else "Semi-finals" if teams_alive > 2
+        else "Final"
+    )
+    return f"{round_name} · {teams_alive} teams remain"
+
+
+def _tournament_md(probs: pl.DataFrame) -> str:
+    lines = [
+        "| Team | Reach R16 | Reach QF | Reach SF | Final | Champion |",
+        "|:--|--:|--:|--:|--:|--:|",
+    ]
+    for r in probs.head(12).iter_rows(named=True):
+        lines.append(
+            f"| {names.flagged(r['team'])} | {r['p_r16']:.0%} | {r['p_qf']:.0%} | "
+            f"{r['p_sf']:.0%} | {r['p_final']:.0%} | **{r['p_champion']:.1%}** |"
+        )
+    return "\n".join(lines)
+
+
+def _upcoming_md(upcoming: pl.DataFrame) -> str:
+    if upcoming.height == 0:
+        return "No upcoming matches with settled participants right now."
+    knockout = upcoming["p_adv_home"].null_count() == 0
+    if knockout:
+        note = (
+            "Knockout ties cannot end in a draw. A level score after 90 minutes goes "
+            "to extra time, then penalties. **Advance** is each side's chance of going "
+            "through, with that tiebreak folded in, so the two sum to 100 percent. "
+            "**Likeliest** is the single most probable regulation scoreline. Where a "
+            "host nation plays at its own venue it takes the home side, otherwise the "
+            "ground is neutral.\n"
+        )
+        lines = [
+            "| Date | Home | Away | Home advance | Away advance | Likeliest |",
+            "|:--|:--|:--|--:|--:|:-:|",
+        ]
+        for r in upcoming.iter_rows(named=True):
+            lines.append(
+                f"| {r['date']} | {names.flagged(r['home'])} | {names.flagged(r['away'])} | "
+                f"{r['p_adv_home']:.0%} | {r['p_adv_away']:.0%} | {_likeliest(r['top_scorelines'])} |"
+            )
+        return note + "\n" + "\n".join(lines)
+    lines = [
+        "| Date | Home | Away | Home win | Draw | Away win | Over 2.5 |",
+        "|:--|:--|:--|--:|--:|--:|--:|",
+    ]
+    for r in upcoming.iter_rows(named=True):
+        lines.append(
+            f"| {r['date']} | {names.flagged(r['home'])} | {names.flagged(r['away'])} | "
+            f"{r['dc_p_home']:.0%} | {r['dc_p_draw']:.0%} | {r['dc_p_away']:.0%} | {r['p_over_2_5']:.0%} |"
+        )
+    return "\n".join(lines)
+
+
 def write_formal_outputs(
     out_dir, probs: pl.DataFrame, upcoming: pl.DataFrame, meta: dict
 ) -> None:
-    """Write the formal forecast record: forecast.json (canonical) and FORECAST.md (human-readable)."""
+    """Write the formal forecast record: forecast.json (canonical) and FORECAST.md (readable)."""
     upcoming_s = upcoming.with_columns(pl.col("date").cast(pl.Utf8))
     (out_dir / "forecast.json").write_text(
         json.dumps(
@@ -530,45 +621,39 @@ def write_formal_outputs(
         if led.height:
             mb = led["brier"].mean()
             kb = led["market_brier"].drop_nulls().mean()
+            lead = "ahead of" if mb < kb else "behind" if mb > kb else "level with"
             ledger_block = (
-                f"{led.height} matches scored. Model mean Brier **{mb:.4f}** vs "
-                f"market **{kb:.4f}** (lower is better; both scored on identical "
-                f"fixtures, market de-vigged)."
+                f"{led.height} matches scored. Model Brier **{mb:.4f}**, market "
+                f"**{kb:.4f}** (lower is better, both on the same fixtures with the "
+                f"market de-vigged). The model is {lead} the market."
             )
 
-    pct = "{:.1%}"
-    top = probs.head(12).select(
-        "team", "p_advance_r32", "p_qf", "p_sf", "p_final", "p_champion"
-    )
-    up = upcoming_s.select(
-        "date", "home", "away", "dc_p_home", "dc_p_draw", "dc_p_away",
-        "top_scorelines", "p_over_2_5",
-    )
-    md = f"""# octopaul forecast: {out_dir.name}
+    md = f"""# octopaul forecast · {out_dir.name}
 
-`git {meta["git_head"][:10]}` · data through **{meta["data_cutoff_date"]}** · {meta["sims"]:,} simulations · seed {meta["seed"]}
+Data through **{meta["data_cutoff_date"]}** · {meta["sims"]:,} simulations · commit `{meta["git_head"][:10]}`
 
-Model: {meta["model"]}
+**{_phase_line(meta.get("teams_alive"))}**
 
-## Tournament: top 12 by championship probability
+## Tournament outlook
 
-{_md_table(top, {"p_advance_r32": pct, "p_qf": pct, "p_sf": pct, "p_final": pct, "p_champion": pct})}
+Top 12 by title probability.
+
+{_tournament_md(probs)}
 
 ## Upcoming matches
 
-{_md_table(up, {"dc_p_home": pct, "dc_p_draw": pct, "dc_p_away": pct, "p_over_2_5": pct})}
+{_upcoming_md(upcoming_s)}
 
 ## Track record
 
 {ledger_block}
 
-## Honest notes
+## How to read this
 
-Probabilities are Monte Carlo estimates (s.e. ~0.3pp at p=25%). Knockout
-extra-time/penalties use an Elo-weighted coin pending the match engine.
-Player-level information is NOT yet wired in (pending ablation evidence).
-This file was committed to git before the listed kickoffs; the commit
-timestamp is the audit trail.
+- Numbers are Monte Carlo estimates, so expect a point or two of wobble around 25 percent.
+- Method: time-decayed Dixon-Coles goal model, Elo-seeded, simulated through the bracket with the official FIFA tiebreakers. Altitude is the one contextual adjustment. Results already played are pinned, so eliminated teams sit at zero.
+- Player availability (injuries, suspensions) is not in the model yet.
+- Committed to git before kickoff. The commit time is the audit trail.
 """
     (out_dir / "FORECAST.md").write_text(md)
 
@@ -626,29 +711,34 @@ def main() -> None:
         },
         "sim_wall_clock_seconds": round(sim_seconds, 2),
         "live_calibration": cal,
+        # Each played knockout eliminates exactly one team, so 32 minus the count
+        # of played knockout matches is how many are still standing.
+        "teams_alive": 32 - sum(1 for f in inputs["ko_fixtures"] if f["hg"] is not None),
     }
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     write_formal_outputs(out_dir, probs, upcoming, meta)
 
     print(f"wrote {out_dir}  ({args.sims} sims in {sim_seconds:.1f}s)\n")
-    print("top 10 by p_champion:")
+    print(f"{_phase_line(meta['teams_alive'])}\n")
+    print("top 10 by title probability:")
     for row in probs.head(10).iter_rows(named=True):
         print(
-            f"  {row['team']:<15} champion {row['p_champion']:.3f}  "
-            f"final {row['p_final']:.3f}  SF {row['p_sf']:.3f}  R32 {row['p_advance_r32']:.3f}"
+            f"  {names.flagged(row['team']):<18} champion {row['p_champion']:.3f}  "
+            f"final {row['p_final']:.3f}  SF {row['p_sf']:.3f}  R16 {row['p_r16']:.3f}"
         )
     if upcoming.height:
-        lop = upcoming.with_columns(
-            pl.max_horizontal("dc_p_home", "dc_p_away").alias("fav_p")
-        ).sort("fav_p", descending=True)
-        print("\nmost lopsided fixtures in the next 72h:")
+        ko = upcoming["p_adv_home"].null_count() == 0
+        home_p = pl.col("p_adv_home") if ko else pl.col("dc_p_home")
+        away_p = pl.col("p_adv_away") if ko else pl.col("dc_p_away")
+        lop = upcoming.with_columns(pl.max_horizontal(home_p, away_p).alias("fav_p")).sort(
+            "fav_p", descending=True
+        )
+        print("\nmost lopsided ties:" if ko else "\nmost lopsided fixtures:")
         for row in lop.head(3).iter_rows(named=True):
-            fav, p = (
-                (row["home"], row["dc_p_home"])
-                if row["dc_p_home"] >= row["dc_p_away"]
-                else (row["away"], row["dc_p_away"])
-            )
-            print(f"  {row['date']}  {row['home']} v {row['away']}: {fav} {p:.3f}")
+            hp = row["p_adv_home"] if ko else row["dc_p_home"]
+            ap = row["p_adv_away"] if ko else row["dc_p_away"]
+            fav, p = (row["home"], hp) if hp >= ap else (row["away"], ap)
+            print(f"  {row['date']}  {names.flagged(row['home'])} v {names.flagged(row['away'])}: {names.flagged(fav)} {p:.3f}")
 
 
 if __name__ == "__main__":

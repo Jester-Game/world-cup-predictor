@@ -63,6 +63,22 @@ def test_group_teams_structure():
     assert "United States" in groups["D"]
 
 
+def test_every_world_cup_team_has_a_flag():
+    """No entry should render without a flag."""
+    for team in (t for ts in names.group_teams().values() for t in ts):
+        assert names.flag(team), f"missing flag for {team}"
+        assert names.flagged(team).endswith(team)
+
+
+def test_flag_specific_cases():
+    assert names.flag("France") == "\U0001F1EB\U0001F1F7"  # regional indicators F R
+    assert names.flag("United States") == "\U0001F1FA\U0001F1F8"
+    assert names.flag("England").startswith("\U0001F3F4")  # subdivision tag flag
+    assert names.flag("Scotland").startswith("\U0001F3F4")
+    assert names.flag("Nowhere") == ""
+    assert names.flagged("Nowhere") == "Nowhere"  # no flag, bare name
+
+
 @pytest.fixture(scope="module")
 def sim_run():
     rp = _load_script()
@@ -107,12 +123,18 @@ def test_upcoming_match_probs(sim_run):
     assert up.height > 0
     assert up.columns == [
         "date", "home", "away", "dc_p_home", "dc_p_draw", "dc_p_away",
-        "elo_expected_score", "top_scorelines", "p_over_2_5",
+        "p_adv_home", "p_adv_away", "elo_expected_score", "top_scorelines", "p_over_2_5",
     ]
     sums = up.select(
         (pl.col("dc_p_home") + pl.col("dc_p_draw") + pl.col("dc_p_away"))
     ).to_series()
     assert ((sums - 1.0).abs() < 1e-9).all()
+    # Knockout advance probabilities, where present, fold the draw in and sum to 1.
+    adv = up.filter(pl.col("p_adv_home").is_not_null())
+    if adv.height:
+        adv_sums = (adv["p_adv_home"] + adv["p_adv_away"] - 1.0).abs()
+        assert (adv_sums < 1e-9).all()
+        assert adv["p_adv_home"].min() >= 0.0 and adv["p_adv_home"].max() <= 1.0
     # Group stage covers a 72h window; knockouts post the full determined slate
     # (one round spans ~4 days, plus at most the next round's settled slots).
     span = (up["date"].max() - up["date"].min()).days
