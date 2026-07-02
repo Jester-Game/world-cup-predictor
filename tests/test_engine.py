@@ -47,9 +47,7 @@ def _dc_indep_poisson_probs(dc, home, away, neutral, max_goals=15):
     )
 
 
-# --------------------------------------------------------------------------- #
 # Valid, normalized probabilities
-# --------------------------------------------------------------------------- #
 def test_probs_are_valid_and_normalized(dc):
     model = EventSimModel(dc, EngineParams(phi=2.1, n_paths=5_000), base_seed=3)
     for home, away, neutral in [
@@ -82,9 +80,7 @@ def test_probs_signature_plugs_into_ablation_harness(dc):
     assert summary.filter(pl.col("model") == "engine").height == 1
 
 
-# --------------------------------------------------------------------------- #
 # NESTING: dynamics off -> Dixon-Coles independent-Poisson core (the key sanity)
-# --------------------------------------------------------------------------- #
 def test_e0_nests_dc_independent_poisson(dc):
     """phi=inf, g==1 must match DC's independent-Poisson outcome probs within MC
     noise. With ~80k paths the per-prob SE is ~0.0017, so a 0.012 tolerance is a
@@ -148,9 +144,7 @@ def test_frailty_pulls_mass_toward_underdog(dc):
     assert pA1 > pA0  # underdog grows
 
 
-# --------------------------------------------------------------------------- #
 # Determinism per seed
-# --------------------------------------------------------------------------- #
 def test_determinism_same_seed(dc):
     p_args = EngineParams(phi=2.1, n_paths=8_000)
     a = EventSimModel(dc, p_args, base_seed=42).probs("Brazil", "Argentina", True)
@@ -177,9 +171,7 @@ def test_common_random_numbers_across_rungs(dc):
     assert s_e0 != s_other  # but distinct per fixture orientation
 
 
-# --------------------------------------------------------------------------- #
 # State multipliers
-# --------------------------------------------------------------------------- #
 def test_state_multipliers_anchor_and_validation():
     assert StateMultipliers.disabled().is_disabled
     with pytest.raises(ValueError):
@@ -206,9 +198,7 @@ def test_disabled_state_equals_no_state(dc):
     assert a == b
 
 
-# --------------------------------------------------------------------------- #
 # Leak-free calibration
-# --------------------------------------------------------------------------- #
 def test_dispersion_calibration_is_leak_free():
     """fit_dispersion must use only goals on/before the cutoff -- no rows from the
     held-out tournament window leak in."""

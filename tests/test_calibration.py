@@ -35,9 +35,7 @@ def _sample_outcomes(probs: np.ndarray, rng) -> np.ndarray:
     return (u[:, None] > cum).sum(axis=1).clip(0, 2)
 
 
-# ---------------------------------------------------------------------------
 # reduction to identity at the null parameter
-# ---------------------------------------------------------------------------
 
 
 def test_temperature_identity_at_T_one_reproduces_dc():
@@ -64,9 +62,7 @@ def test_platt_identity_map_reproduces_dc():
         assert out == pytest.approx(tuple(p), abs=1e-12)
 
 
-# ---------------------------------------------------------------------------
 # qualitative behaviour of each knob
-# ---------------------------------------------------------------------------
 
 
 def test_temperature_above_one_softens_lowers_max_raises_entropy():
@@ -127,9 +123,7 @@ def test_platt_can_lift_draw_mass():
         assert out[1] > p[1] - 1e-12
 
 
-# ---------------------------------------------------------------------------
 # output validity
-# ---------------------------------------------------------------------------
 
 
 def test_all_maps_output_valid_simplex():
@@ -166,9 +160,7 @@ def test_predict_many_matches_predict():
             assert np.allclose(batch[k], cal.predict(tuple(p)), atol=1e-12)
 
 
-# ---------------------------------------------------------------------------
 # degenerate-safe fallback to identity
-# ---------------------------------------------------------------------------
 
 
 def test_fits_fall_back_to_identity_on_tiny_or_single_class():
@@ -192,9 +184,7 @@ def test_fits_fall_back_to_identity_on_tiny_or_single_class():
     assert np.allclose(plat.weight, np.eye(3)) and np.allclose(plat.bias, 0.0)
 
 
-# ---------------------------------------------------------------------------
 # no-leakage guard: a future outcome cannot change a past-fitted parameter
-# ---------------------------------------------------------------------------
 
 
 def test_no_leakage_future_outcome_cannot_change_fitted_temperature():
@@ -249,9 +239,7 @@ def test_no_leakage_future_outcome_cannot_change_fitted_shrinkage():
     )
 
 
-# ---------------------------------------------------------------------------
 # recovery of a PLANTED overconfidence: fitted T must exceed 1
-# ---------------------------------------------------------------------------
 
 
 def test_temperature_recovers_planted_overconfidence():

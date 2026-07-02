@@ -17,14 +17,12 @@ from octopaul.models.elo import INITIAL_RATING
 from octopaul.models.elo_outcome import fit_elo_outcome
 
 
-# ---------------------------------------------------------------------------
 # Synthetic match history for the Elo outcome head: four teams of graded true
 # skill playing a seeded round-robin where the outcome is SAMPLED from skill-
 # dependent probabilities. Noise matters: a deterministic pecking order is
 # quasi-separable in the Elo-difference feature, the MLE slope diverges, and
 # the softmax saturates. Sampled upsets keep the fitted slope finite and the
 # probabilities strictly monotone, like real football data.
-# ---------------------------------------------------------------------------
 
 
 def _synthetic_results(n_rounds: int = 30, seed: int = 7) -> pl.DataFrame:
@@ -100,9 +98,7 @@ def test_elo_outcome_rejects_degenerate_training_window():
         fit_elo_outcome(df)
 
 
-# ---------------------------------------------------------------------------
 # score_models vs hand-computed metrics
-# ---------------------------------------------------------------------------
 
 
 def _matches() -> pl.DataFrame:
@@ -170,9 +166,7 @@ def test_uniform_probs_is_a_third_each():
     assert uniform_probs("X", "Y", True) == pytest.approx((1 / 3, 1 / 3, 1 / 3))
 
 
-# ---------------------------------------------------------------------------
 # no-leakage tripwire
-# ---------------------------------------------------------------------------
 
 
 def test_assert_no_leakage_fires_on_poisoned_frame():

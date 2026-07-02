@@ -41,9 +41,7 @@ from dataclasses import dataclass
 import numpy as np
 import polars as pl
 
-# ---------------------------------------------------------------------------
 # shared constants (mirrors value_stack where it overlaps)
-# ---------------------------------------------------------------------------
 
 TOP_N = 18
 ACTIVE_DAYS = 540  # ~1.5y staleness window
@@ -87,9 +85,7 @@ HOST_CITY_COORDS: dict[str, tuple[float, float]] = {
 }
 
 
-# ===========================================================================
 # 1. dead-rubber / stakes, group matchday 3
-# ===========================================================================
 
 
 def reconstruct_groups(group_stage: pl.DataFrame) -> dict[str, frozenset[str]]:
@@ -289,9 +285,7 @@ def group_stakes_asymmetry(
     return pl.DataFrame(out_rows)
 
 
-# ===========================================================================
 # 2. fatigue, club minutes before the cutoff, with coverage
-# ===========================================================================
 
 
 def team_fatigue(
@@ -377,9 +371,7 @@ def team_fatigue(
     )
 
 
-# ===========================================================================
 # 3. travel / rest
-# ===========================================================================
 
 
 def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -467,9 +459,7 @@ def travel_rest(
     return pl.DataFrame(rows)
 
 
-# ===========================================================================
 # 4. attack / defence value split, as-of and leakage-safe
-# ===========================================================================
 
 
 def player_units(players: pl.DataFrame) -> pl.DataFrame:
@@ -561,9 +551,7 @@ def squad_unit_log_values(
     )
 
 
-# ===========================================================================
 # generalized stacking head over Dixon-Coles
-# ===========================================================================
 
 
 @dataclass

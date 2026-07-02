@@ -55,12 +55,16 @@ def cmd_live() -> int:
     events = d.get("events", [])
     if not events:
         print("no matches on the ESPN board right now")
+    from octopaul.tournament.names import flagged, to_martj42
+
     for ev in events:
         c = ev["competitions"][0]
         t = {x["homeAway"]: (x["team"]["displayName"], x.get("score")) for x in c["competitors"]}
         st = ev["status"]
+        home = flagged(to_martj42(t["home"][0]))
+        away = flagged(to_martj42(t["away"][0]))
         print(
-            f"{t['home'][0]} {t['home'][1]} - {t['away'][1]} {t['away'][0]}"
+            f"{home} {t['home'][1]} - {t['away'][1]} {away}"
             f"  | {st['type']['description']} {st.get('displayClock', '')}"
         )
     return 0
@@ -116,6 +120,7 @@ def cmd_daily(sims: int) -> int:
         ("predict", lambda: _script("run_predictions.py", "--sims", str(sims))),
         ("score", lambda: _script("score_predictions.py")),
         ("sheet", lambda: _script("money_sheet.py")),
+        ("charts", lambda: _script("build_charts.py")),
         ("dashboard", lambda: _script("build_dashboard.py")),
     ]
     for name, fn in steps:
@@ -162,13 +167,14 @@ def cmd_sim(sims: int, seed: int) -> int:
     out = json.loads(proc.stdout)
     print("exploratory Monte Carlo, NOT the committed forecast")
     print(f"sims={out['sims']}  seed={out['seed']}  data cutoff={out['data_cutoff']}\n")
-    print(f"  {'team':<22}{'champion %':>12}{'reach R32 %':>14}")
-    print(f"  {'-' * 20:<22}{'-' * 10:>12}{'-' * 11:>14}")
+    from octopaul.tournament.names import flagged
+
+    print(f"  {'champion %':>11}{'reach R32 %':>13}   team")
     for row in out["top"]:
         team = row.get("team", "?")
         champ = row.get("p_champion", 0.0)
         r32 = row.get("p_advance_r32", 0.0)
-        print(f"  {team:<22}{champ * 100:>11.1f}%{r32 * 100:>13.1f}%")
+        print(f"  {champ * 100:>10.1f}%{r32 * 100:>12.1f}%   {flagged(team)}")
     return 0
 
 
@@ -214,7 +220,7 @@ def main() -> None:
         "show": lambda: cmd_show(),
         "daily": lambda: cmd_daily(args.sims),
         "scout": lambda: cmd_scout(args.team),
-        "dashboard": lambda: (_script("build_dashboard.py") or subprocess.call(["open", str(PROJECT_ROOT / "dashboard" / "index.html")])),
+        "dashboard": lambda: (_script("build_charts.py") or _script("build_dashboard.py") or subprocess.call(["open", str(PROJECT_ROOT / "dashboard" / "index.html")])),
         "calibrate": lambda: _script("calibrate_live.py"),
         "serve": lambda: __import__("octopaul.server", fromlist=["main"]).main(args.port),
         "keys": lambda: cmd_keys(),

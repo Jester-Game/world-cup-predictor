@@ -39,9 +39,7 @@ def table() -> pl.DataFrame:
     return xr.build_match_table()
 
 
-# --------------------------------------------------------------------------- #
 # xG aggregation correctness.
-# --------------------------------------------------------------------------- #
 
 
 def test_match_xg_matches_independent_recompute():
@@ -103,9 +101,7 @@ def test_build_match_table_shape_and_outcomes(table):
     assert row["outcome_idx"] == 2  # Belgium (away) won
 
 
-# --------------------------------------------------------------------------- #
 # Fit sanity: goals path is a plain Poisson MLE.
-# --------------------------------------------------------------------------- #
 
 
 def test_fit_reduces_to_goals_poisson_mle(table):
@@ -159,9 +155,7 @@ def test_unknown_team_raises(table):
         m.outcome_probs("Atlantis", "Brazil", neutral=True)
 
 
-# --------------------------------------------------------------------------- #
 # No-leakage guards for both out-of-sample protocols.
-# --------------------------------------------------------------------------- #
 
 
 def test_group_to_knockout_is_leak_free(table):

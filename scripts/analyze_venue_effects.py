@@ -287,7 +287,7 @@ def main() -> None:
     print(f"\nAnalysis sample (both teams >=5 prior games): n = {p.height:,}")
     print(f"Date range: {p['date'].min()} -> {p['date'].max()}")
 
-    # --- Coverage ---
+    # Coverage
     cov = coverage_report(p)
     print("\n--- City-match coverage ---")
     print(f"  elevation-matched cities (by match):      {cov['elev_matched_frac']:.1%}")
@@ -296,7 +296,7 @@ def main() -> None:
     print("  (the lowland 72% default to 50 m; every high-altitude city is matched,")
     print("   so the matches that carry real shock are essentially fully covered.)")
 
-    # --- Validity check: recover La Paz / Quito ---
+    # Validity check: recover La Paz / Quito
     print("\n--- VALIDITY CHECK: known La Paz / Quito home-altitude advantage ---")
     vc = altitude_validity_check(p)
     recovered = True
@@ -319,7 +319,7 @@ def main() -> None:
         "(positive over-performance vs Elo at home altitude)."
     )
 
-    # --- Main regressions ---
+    # Main regressions
     print("\n--- REGRESSIONS: residual (actual - Elo-expected) on venue features ---")
     print("    controls: Elo diff (per 100), neutral flag, decade fixed effects")
     print("    altitude features in km of shock; heat in [0,1] mismatch units\n")
@@ -387,7 +387,7 @@ def main() -> None:
         f"      win-prob shift = {heat_w['coef'] * heat_gap:+.3f}"
     )
 
-    # --- WC2026 projection ---
+    # WC2026 projection
     print("\n--- WC2026 PROJECTION ---")
     azteca = city_elevation("Mexico City")[0]
     visitor_shock_km = (azteca - 50.0) / 1000.0
@@ -410,7 +410,7 @@ def main() -> None:
             f"mismatch {mismatch:+.2f} -> win-prob shift {heat_w['coef'] * mismatch:+.3f}"
         )
 
-    # --- Verdict ---
+    # Verdict
     print("\n--- VERDICT ---")
     alt_sig = alt_w["p"] < 0.05
     alt_edge = abs(alt_w["coef"] * shock)

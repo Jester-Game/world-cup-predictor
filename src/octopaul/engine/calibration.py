@@ -56,9 +56,7 @@ def diff_bucket(d: int) -> int:
     return 4
 
 
-# --------------------------------------------------------------------------- #
 # Dispersion phi
-# --------------------------------------------------------------------------- #
 def _team_match_goals(through: dt.date, results: pl.DataFrame | None = None) -> np.ndarray:
     """Stacked home+away goal counts for played matches in [TRAIN_START, through]."""
     df = results_mod.played(results).filter(
@@ -130,9 +128,7 @@ def fit_dispersion(
     )
 
 
-# --------------------------------------------------------------------------- #
 # State multipliers g(d) from StatsBomb
-# --------------------------------------------------------------------------- #
 def _match_goal_events(events: list[dict], home: str, away: str) -> list[tuple[float, str]]:
     """(absolute_minute, scoring_team) for every goal, including own goals."""
     out: list[tuple[float, str]] = []

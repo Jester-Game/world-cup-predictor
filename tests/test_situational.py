@@ -25,9 +25,7 @@ from octopaul.features.situational import (
     travel_rest,
 )
 
-# ---------------------------------------------------------------------------
 # dead-rubber / group qualification logic
-# ---------------------------------------------------------------------------
 
 
 def _md12(rows):
@@ -274,9 +272,7 @@ def test_group_stakes_asymmetry_contending_vs_secured_signed():
     assert r["stakes_asym"] == pytest.approx(-1.0)
 
 
-# ---------------------------------------------------------------------------
 # travel / rest + haversine
-# ---------------------------------------------------------------------------
 
 
 def test_haversine_known_distance():
@@ -307,9 +303,7 @@ def test_travel_rest_first_match_inert_then_signed():
     assert second["home_travel_km"] is not None and second["home_travel_km"] > 1000
 
 
-# ---------------------------------------------------------------------------
 # attack/defence value split: aggregation + no-leakage
-# ---------------------------------------------------------------------------
 
 
 def _toy_units():
@@ -396,9 +390,7 @@ def test_squad_unit_log_values_ignores_future_valuation():
     )
 
 
-# ---------------------------------------------------------------------------
 # fatigue: coverage + no-leakage
-# ---------------------------------------------------------------------------
 
 
 def test_team_fatigue_coverage_and_no_leakage():
@@ -454,9 +446,7 @@ def test_team_fatigue_coverage_and_no_leakage():
     assert fat2.to_dicts()[0]["coverage"] == pytest.approx(r["coverage"])
 
 
-# ---------------------------------------------------------------------------
 # generalized stacking head
-# ---------------------------------------------------------------------------
 
 
 def _random_inputs(n=200, k=2, seed=11):

@@ -34,7 +34,7 @@ def _record(team, points=0, gd=0, gf=0):
     return bracket.TeamRecord(team, 3, 0, 0, 0, gf, ga, gd, points)
 
 
-# --- schedule ground truth -------------------------------------------------
+# schedule ground truth
 
 
 def test_schedule_is_104_matches_with_expected_rounds():
@@ -98,7 +98,7 @@ def test_knockout_references_chain_to_final():
     assert template[104] == ("W101", "W102")
 
 
-# --- tiebreakers -----------------------------------------------------------
+# tiebreakers
 
 RNG = lambda seed=0: np.random.default_rng(seed)  # noqa: E731
 
@@ -255,7 +255,7 @@ def test_settle_group_rejects_bad_input():
         settle_group([("A", "A", 1, 0)], ["A", "B"], RNG())
 
 
-# --- third-place ranking ---------------------------------------------------
+# third-place ranking
 
 
 def test_rank_third_place_orders_by_points_gd_gf():
@@ -284,7 +284,7 @@ def test_rank_third_place_rejects_duplicate_group():
         rank_third_place(thirds, RNG())
 
 
-# --- third-place allocation: all 495 combinations --------------------------
+# third-place allocation: all 495 combinations
 
 
 def _assert_valid_allocation(alloc, qualified, slots):
@@ -326,7 +326,7 @@ def test_allocate_thirds_rejects_bad_input():
         allocate_thirds(["A", "B"], r32_slots=infeasible)
 
 
-# --- full pipeline property test -------------------------------------------
+# full pipeline property test
 
 
 def _simulate_groups(group_teams, rng):
@@ -416,7 +416,7 @@ def test_resolve_r32_rejects_malformed_standings():
         resolve_r32(short, RNG())
 
 
-# --- knockout chain errors --------------------------------------------------
+# knockout chain errors
 
 
 def test_advance_validates_winner_and_replay():

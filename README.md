@@ -32,42 +32,49 @@ built-in margin so what is left is a fair probability. That is the bar to clear.
 
 Predictions are committed before each match and scored afterward into
 [`predictions/scores_ledger.csv`](predictions/scores_ledger.csv). Read that file for
-the live numbers. As of the latest scored fixtures it stands at 19 matches:
+the live numbers. Counting each match once, on its first pre-kickoff forecast, and
+only matches where a market price exists, it stands at 68 matches through the first
+knockout days:
 
 | Source | Mean Brier | Individual matchups |
 |---|:---:|:---:|
-| octopaul model | 0.6721 | won 10 of 19 |
-| de-vigged market | 0.6569 | won 9 of 19 |
+| octopaul model | 0.5106 | won 34 of 68 |
+| de-vigged market | 0.5120 | won 34 of 68 |
 
 Brier score measures how well calibrated a probability was, ranging from 0 for a
 perfect call to 2 for the worst possible one. Lower is better.
 
-The honest framing is that this is a coin flip. The market is a hair ahead on the
-mean, octopaul has won more of the individual matchups, and the lead has changed
-hands almost daily. Here is why it swings:
+The honest framing is that this is a coin flip. The model is a hair ahead on the
+mean, the matchups are split exactly down the middle, and the lead has changed
+hands almost daily since the opener. Here is why it swings:
 
 - **On upset days the model pulls ahead.** When favorites get held, octopaul gains
   ground because it never overcommits to a strong team the way the market does. On
-  15 June, Spain, Belgium, and Uruguay were all held to draws, and the model came
-  out ahead on those.
+  15 June, 🇪🇸 Spain, 🇧🇪 Belgium, and 🇺🇾 Uruguay were all held to draws, and the
+  model came out ahead on those.
 - **On chalk days the market wins.** When the favorites win comfortably, the
-  market's extra confidence pays off. On 16 June, France, Norway, and Argentina all
-  won, and the market scored better on those.
+  market's extra confidence pays off. On 16 June, 🇫🇷 France, 🇳🇴 Norway, and
+  🇦🇷 Argentina all won, and the market scored better on those.
 
-Over 19 matches those two patterns roughly cancel. We do not claim octopaul beats
+Over 68 matches those two patterns roughly cancel. We do not claim octopaul beats
 the market. It is neck and neck, and we will let the ledger keep deciding.
 
-![Model vs market Brier per scored match](docs/ledger.svg)
+The chart shows every scored match as the gap between the two Brier scores. A
+filled bar above the line is a match the model called better than the market, an
+outlined bar below it is one the market called better.
+
+![Brier gap per scored match, market minus model](docs/ledger.svg)
 
 The chart below tracks the running mean for each side after every match, so you can
 watch the lead trade back and forth.
 
 ![Running mean Brier, model vs market, across scored matches](docs/timeline.svg)
 
-Both images are committed SVGs, regenerated from the ledger. The console summary
-from `octopaul show` reports a running mean across every ledger entry, including
-re-scored matches from intermediate runs, so its headline figure differs slightly
-from the de-duplicated per-match numbers above. Both come from the same CSV.
+Both images are rebuilt from the ledger by `scripts/build_charts.py`, which runs as
+part of `octopaul daily`. The console summary from `octopaul show` reports a running
+mean across every ledger entry, including re-scored matches from intermediate runs,
+so its headline figure differs slightly from the de-duplicated per-match numbers
+above. Both come from the same CSV.
 
 ## How it works
 
@@ -213,8 +220,8 @@ src/octopaul/intel/       the LLM scout, which reads news and never computes a n
 scripts/                  prediction runner, backtests, ablations, dashboard
 predictions/              committed forecasts and scores_ledger.csv
 docs/design.md            the full architecture spec
-docs/ledger.svg           model vs market Brier chart, regenerated from the ledger
-docs/timeline.svg         the running-mean lead-change chart
+docs/ledger.svg           per-match Brier gap chart, rebuilt by scripts/build_charts.py
+docs/timeline.svg         the running-mean lead-change chart, same script
 ```
 
 The raw data lives outside the repo in a data room, set by `OCTOPAUL_DATA_ROOM`, and

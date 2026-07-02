@@ -10,7 +10,7 @@ from octopaul.config import TM_ARCHIVE, TM_DATALAKE
 _SCAN = {"infer_schema_length": 10_000}
 
 
-# --- davidcariboo archive, weekly refresh, last 2026-06-02 ---
+# davidcariboo archive, weekly refresh, last 2026-06-02
 
 def players() -> pl.LazyFrame:
     return pl.scan_csv(TM_ARCHIVE / "players.csv", **_SCAN)
@@ -36,7 +36,7 @@ def national_teams() -> pl.LazyFrame:
     return pl.scan_csv(TM_ARCHIVE / "national_teams.csv", **_SCAN)
 
 
-# --- salimt datalake, injury history and profiles ---
+# salimt datalake, injury history and profiles
 
 def injuries() -> pl.LazyFrame:
     return pl.scan_csv(TM_DATALAKE / "player_injuries" / "player_injuries.csv", **_SCAN)

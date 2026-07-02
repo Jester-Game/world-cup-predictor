@@ -24,7 +24,7 @@ import math
 
 import polars as pl
 
-# --- Elevation reference table ---------------------------------------------
+# Elevation reference table
 # Approximate city elevations in metres, matched against martj42 `city` strings
 # including accented spellings. Priority: high-altitude venues and WC2026 hosts.
 
@@ -179,7 +179,7 @@ def add_elevation(df: pl.DataFrame, city_col: str = "city") -> pl.DataFrame:
     )
 
 
-# --- Heat proxy ------------------------------------------------------------
+# Heat proxy
 # No per-match weather, so heat is a climate-stress index in [0, 1] from
 # latitude band crossed with month-of-year. Coarse by design: separates a Nordic
 # side in tropical June from two temperate sides in a temperate month.
@@ -314,7 +314,7 @@ def add_heat(
     return df.with_columns(pl.Series("venue_heat", heats, dtype=pl.Float64))
 
 
-# --- Team home baselines ----------------------------------------------------
+# Team home baselines
 
 
 # Visiting side's goal-margin penalty per km climbed above home baseline,

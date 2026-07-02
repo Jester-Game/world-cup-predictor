@@ -26,6 +26,7 @@ import polars as pl
 
 from octopaul.config import PROCESSED, PROJECT_ROOT
 from octopaul.oplog import log_event, tail
+from octopaul.tournament.names import flagged, to_martj42
 
 _ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/fifa.world/scoreboard"
 _live_cache: dict = {"at": 0.0, "data": None}
@@ -51,8 +52,8 @@ def live_scoreboard() -> list[dict]:
         t = {x["homeAway"]: (x["team"]["displayName"], x.get("score")) for x in c["competitors"]}
         rows.append(
             {
-                "home": t["home"][0], "home_score": t["home"][1],
-                "away": t["away"][0], "away_score": t["away"][1],
+                "home": flagged(to_martj42(t["home"][0])), "home_score": t["home"][1],
+                "away": flagged(to_martj42(t["away"][0])), "away_score": t["away"][1],
                 "status": ev["status"]["type"]["description"],
                 "clock": ev["status"].get("displayClock", ""),
             }
@@ -78,7 +79,7 @@ def latest_odds_summary() -> dict:
                         best[o["name"]] = o["price"]
         games.append(
             {
-                "match": f'{g["home_team"]} v {g["away_team"]}',
+                "match": f'{flagged(to_martj42(g["home_team"]))} v {flagged(to_martj42(g["away_team"]))}',
                 "commence": g["commence_time"],
                 "best_prices": best,
                 "n_bookmakers": len(g.get("bookmakers", [])),

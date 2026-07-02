@@ -53,9 +53,7 @@ from octopaul.ingest import statsbomb as sb
 _LAM_FLOOR = 1e-6
 
 
-# --------------------------------------------------------------------------- #
 # Data: per-team match goals and per-team match xG, side by side.
-# --------------------------------------------------------------------------- #
 
 
 def match_xg(match_id: int) -> dict[str, float]:
@@ -114,9 +112,7 @@ def build_match_table(seasons: tuple[str, ...] = sb.MODERN_SEASONS) -> pl.DataFr
     return pl.DataFrame(rows).sort("date", "match_id", maintain_order=True)
 
 
-# --------------------------------------------------------------------------- #
 # Model.
-# --------------------------------------------------------------------------- #
 
 
 @dataclass

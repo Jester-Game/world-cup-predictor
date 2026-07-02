@@ -178,7 +178,7 @@ def run_tournament(
 
     print(f"\n{'=' * 72}\n{name}: cutoff {cutoff}, train n={train.height}, test n={wc.height}")
 
-    # --- Frozen DC base (B1 grid; the bar to beat). ---
+    # Frozen DC base (B1 grid; the bar to beat).
     dc_models = {}
     model_probs = {}
     for xi in XI_GRID:
@@ -187,7 +187,7 @@ def run_tournament(
         model_probs[f"B1_dc_xi{xi:.4f}"] = dc.outcome_probs
     dc_base = dc_models[0.0018]  # engine anchors on the default-xi DC
 
-    # --- Leak-free dynamic calibration. ---
+    # Leak-free dynamic calibration.
     disp = fit_dispersion(cutoff, results=results)
     state = fit_state_multipliers(seasons=(opp_season,))
     opp_name = "WC2018" if opp_season == "3" else "WC2022"
@@ -199,7 +199,7 @@ def run_tournament(
           + "  ".join(f"{b}={v:.3f}" for b, v in zip(
               ('trail2', 'trail1', 'level', 'lead1', 'lead2'), state.g)))
 
-    # --- Engine rungs (common random numbers via shared base_seed). ---
+    # Engine rungs (common random numbers via shared base_seed).
     e0 = EventSimModel(
         dc_base,
         EngineParams(phi=math.inf, state=StateMultipliers.disabled(),

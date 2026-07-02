@@ -13,6 +13,7 @@ from pathlib import Path
 import polars as pl
 
 from octopaul.config import PREDICTIONS, PROJECT_ROOT
+from octopaul.tournament.names import flagged
 
 OUT = PROJECT_ROOT / "dashboard" / "index.html"
 
@@ -109,7 +110,7 @@ def build(dynamic: bool = False) -> str:
             rows = _rows(
                 [
                     [
-                        r["date"], f"{r['home']} v {r['away']}", r["actual_score"],
+                        r["date"], f"{flagged(r['home'])} v {flagged(r['away'])}", r["actual_score"],
                         f"{r['brier']:.3f}", f"{r['market_brier']:.3f}" if r["market_brier"] is not None else "",
                     ]
                     for r in per_match.iter_rows(named=True)
@@ -129,7 +130,7 @@ model <strong>{mb:.4f}</strong> vs market <strong>{kb:.4f}</strong>,
     tour_rows = _rows(
         [
             [
-                r["team"],
+                flagged(r["team"]),
                 bar(r["p_champion"], 320) + pct(r["p_champion"]),
                 pct(r["p_final"]), pct(r["p_sf"]), pct(r["p_advance_r32"]),
             ]
@@ -142,7 +143,7 @@ model <strong>{mb:.4f}</strong> vs market <strong>{kb:.4f}</strong>,
         [
             [
                 str(r["date"]),
-                f"{r['home']} v {r['away']}",
+                f"{flagged(r['home'])} v {flagged(r['away'])}",
                 bar(r["dc_p_home"]) + pct(r["dc_p_home"]),
                 pct(r["dc_p_draw"]), pct(r["dc_p_away"]),
                 f'<span class="scoreline">{r["top_scorelines"]}</span>',
@@ -215,9 +216,9 @@ def _bracket_section(pred_dir) -> str:
             b = slot["side_b"][0] if slot["side_b"] else {"team": "?", "p": 0}
             rows.append(
                 f'<tr><td class="num">{slot["match"]}</td>'
-                f'<td>{a["team"]} <span class="scoreline">{a["p"]:.0%}</span></td>'
+                f'<td>{flagged(a["team"])} <span class="scoreline">{a["p"]:.0%}</span></td>'
                 f'<td class="dim">v</td>'
-                f'<td>{b["team"]} <span class="scoreline">{b["p"]:.0%}</span></td></tr>'
+                f'<td>{flagged(b["team"])} <span class="scoreline">{b["p"]:.0%}</span></td></tr>'
             )
         blocks.append(
             f'<h3 style="font-size:13px;color:var(--dim);margin:16px 0 6px">{rnd}</h3>'

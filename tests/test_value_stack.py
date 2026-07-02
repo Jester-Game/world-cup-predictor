@@ -15,9 +15,7 @@ from octopaul.models.value_stack import (
     squad_log_values,
 )
 
-# ---------------------------------------------------------------------------
 # stack head
-# ---------------------------------------------------------------------------
 
 
 def _random_inputs(n: int = 200, seed: int = 11):
@@ -112,9 +110,7 @@ def test_fit_finds_planted_value_signal():
     assert placebo.nll > full.nll + 10.0
 
 
-# ---------------------------------------------------------------------------
 # squad value feature: aggregation + no-leakage
-# ---------------------------------------------------------------------------
 
 
 def _toy_market(cutoff: dt.date):

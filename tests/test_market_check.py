@@ -144,7 +144,7 @@ def test_upcoming_coverage_reports_missing():
     assert missing == ["2026-06-11 South Korea v Czech Republic not in match_probs_upcoming"]
 
 
-# --- integration against the real newest artifacts ---
+# integration against the real newest artifacts
 
 
 @pytest.fixture(scope="module")

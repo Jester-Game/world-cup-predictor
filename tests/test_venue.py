@@ -34,7 +34,7 @@ from octopaul.models.elo import INITIAL_RATING
 from scripts.analyze_venue_effects import stream_prematch_elo
 
 
-# --- Elevation lookup ------------------------------------------------------
+# Elevation lookup
 
 
 def test_elevation_known_high_cities():
@@ -73,7 +73,7 @@ def test_wc2026_host_cities_covered():
     assert city_elevation("Dallas")[0] < 300.0
 
 
-# --- Altitude shock sign ---------------------------------------------------
+# Altitude shock sign
 
 
 def test_altitude_shock_sign_lowland_team_at_altitude_positive():
@@ -99,7 +99,7 @@ def test_altitude_shock_zero_at_home():
     assert (venue - home) / 1000.0 == pytest.approx(0.0)
 
 
-# --- Heat proxy ------------------------------------------------------------
+# Heat proxy
 
 
 def test_heat_index_ordering():
@@ -133,7 +133,7 @@ def test_city_latitude_lookup():
     assert city_latitude("Unknownville")[1] is False
 
 
-# --- Team home baselines (on a toy frame) ----------------------------------
+# Team home baselines (on a toy frame)
 
 
 def _toy_played() -> pl.DataFrame:
@@ -173,7 +173,7 @@ def test_home_heat_baseline_cold_team_low():
     assert 0.0 <= d["Norway"] <= 1.0
 
 
-# --- City-match coverage reporting -----------------------------------------
+# City-match coverage reporting
 
 
 def test_coverage_reported_on_add_elevation():
@@ -198,7 +198,7 @@ def test_add_heat_uses_lat_override_when_present():
     assert out["venue_heat"].min() > 0.8
 
 
-# --- LEAKAGE: pre-match Elo must not see the future -------------------------
+# LEAKAGE: pre-match Elo must not see the future
 
 
 def _leak_frame() -> pl.DataFrame:

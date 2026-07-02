@@ -79,9 +79,7 @@ def _teams_in(frame: pl.DataFrame) -> set[str]:
     return set(frame["home_team"].to_list()) | set(frame["away_team"].to_list())
 
 
-# --------------------------------------------------------------------------- #
 # Protocol 1: group -> knockout, per tournament.
-# --------------------------------------------------------------------------- #
 
 
 def run_group_to_knockout(table: pl.DataFrame) -> pl.DataFrame:
@@ -118,9 +116,7 @@ def run_group_to_knockout(table: pl.DataFrame) -> pl.DataFrame:
     return pooled
 
 
-# --------------------------------------------------------------------------- #
 # Protocol 2: leave-one-match-out.
-# --------------------------------------------------------------------------- #
 
 
 def run_lomo(table: pl.DataFrame) -> pl.DataFrame:
@@ -150,9 +146,7 @@ def run_lomo(table: pl.DataFrame) -> pl.DataFrame:
     return pooled
 
 
-# --------------------------------------------------------------------------- #
 # Reporting.
-# --------------------------------------------------------------------------- #
 
 
 def _report_pairs(per_match: pl.DataFrame, label: str) -> None:
