@@ -132,6 +132,9 @@ def knockout_state(res, teams_by_group: dict, ko_fixtures: list[dict]) -> tuple[
         for no, pair in r32_teams.items()
         if frozenset(pair) in winners_by_pair
     }
+    # Ascending match number, so each round's recorded winners let the next
+    # round's pairings resolve (R16 winners determine the quarter-finals, and
+    # so on up to the final).
     for no in range(bracket.R32_LAST + 1, bracket.FINAL + 1):
         if no == 103:  # third-place playoff, not modeled
             continue
@@ -140,6 +143,9 @@ def knockout_state(res, teams_by_group: dict, ko_fixtures: list[dict]) -> tuple[
         except (ValueError, KeyError):
             continue  # feeders undecided, slot not determined yet
         no_by_pair[frozenset(pair)] = no
+        won = winners_by_pair.get(frozenset(pair))
+        if won is not None:
+            results_so_far[no] = won
     return winners_by_pair, no_by_pair
 
 
