@@ -224,19 +224,25 @@ def load_inputs(today: dt.date | None = None) -> dict:
 
     ko_winners_by_pair, ko_no_by_pair = knockout_state(res, teams_by_group, ko_fixtures)
 
-    # Knockout venue elevations and kickoff times per match number (fixed by the
-    # schedule). Kickoffs let us drop a knockout that has already started so we
-    # never publish a "forecast" for a match in progress.
+    # Knockout venue elevations, kickoff times, and dates per match number
+    # (fixed by the schedule). Kickoffs let us drop a knockout that has already
+    # started so we never publish a "forecast" for a match in progress. Dates
+    # let a determined slot be forecast even before martj42 carries its fixture
+    # row, since the upstream CSV lags the bracket by about a day.
     stad = schedule_mod.load_stadiums()
     cc_elev = {c: venue.city_elevation(c)[0] for c in stad["city"].to_list()}
     ko_venue_elev = {}
     ko_kickoff = {}
+    ko_date = {}
     for idx, row in enumerate(schedule_mod.load_matches().iter_rows(named=True)):
         no = idx + 1
-        if no >= bracket.R32_FIRST and row["ground"]:
+        if no < bracket.R32_FIRST:
+            continue
+        if row["ground"]:
             ko_venue_elev[no] = cc_elev.get(row["ground"], venue.city_elevation(row["ground"])[0])
-        if no >= bracket.R32_FIRST and row["kickoff_utc"]:
+        if row["kickoff_utc"]:
             ko_kickoff[no] = dt.datetime.fromisoformat(row["kickoff_utc"].replace("Z", "+00:00"))
+        ko_date[no] = row["date"]
 
     return {
         "today": today,
@@ -253,6 +259,7 @@ def load_inputs(today: dt.date | None = None) -> dict:
         "home_elev": home_elev,
         "ko_venue_elev": ko_venue_elev,
         "ko_kickoff": ko_kickoff,
+        "ko_date": ko_date,
     }
 
 
@@ -454,20 +461,27 @@ def upcoming_match_probs(inputs: dict, t_apply: float = 1.0) -> pl.DataFrame:
             continue
         rows.append(_match_row(dc, elo, f["date"], f["home"], f["away"], f["neutral"], f["alt_delta"], t_apply, knockout=False))
 
+    # Knockouts come from the resolved bracket, not from martj42 fixture rows,
+    # so a slot is forecast the moment both feeders are decided even though the
+    # upstream CSV takes a day to carry the new fixture. Slot order follows the
+    # martj42 orientation when its row exists, else the bracket pair order.
     ko_hosts = inputs["ko_hosts"]
     ko_venue_elev = inputs["ko_venue_elev"]
     home_elev = inputs["home_elev"]
     now = inputs.get("now")
-    for f in inputs["ko_fixtures"]:
-        if f["hg"] is not None:  # already played
-            continue
-        no = inputs["ko_no_by_pair"].get(frozenset((f["home"], f["away"])))
-        if no is None:  # matchup not yet determined in our bracket
+    winners = inputs["ko_winners_by_pair"]
+    fixture_by_pair = {
+        frozenset((f["home"], f["away"])): f for f in inputs["ko_fixtures"]
+    }
+    for pair, no in sorted(inputs["ko_no_by_pair"].items(), key=lambda kv: kv[1]):
+        if pair in winners:  # already played
             continue
         kickoff = inputs.get("ko_kickoff", {}).get(no)
         if now is not None and kickoff is not None and kickoff <= now:
             continue  # already kicked off, not a pre-kickoff forecast
-        home, away = f["home"], f["away"]
+        fx = fixture_by_pair.get(pair)
+        home, away = (fx["home"], fx["away"]) if fx else sorted(pair)
+        date = fx["date"] if fx else inputs["ko_date"].get(no)
         host = ko_hosts.get(no)
         if host == away:  # host nation to the DC home side
             home, away = away, home
@@ -482,7 +496,7 @@ def upcoming_match_probs(inputs: dict, t_apply: float = 1.0) -> pl.DataFrame:
             if elev and elev >= 1000
             else (0.0, 0.0)
         )
-        rows.append(_match_row(dc, elo, f["date"], home, away, neutral, delta, t_apply, knockout=True))
+        rows.append(_match_row(dc, elo, date, home, away, neutral, delta, t_apply, knockout=True))
 
     if not rows:
         return pl.DataFrame(schema=UPCOMING_SCHEMA)

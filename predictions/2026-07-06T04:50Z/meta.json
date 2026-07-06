@@ -1,0 +1,25 @@
+{
+  "model": "Dixon-Coles (time-decayed, xi=0.0018, trained on martj42 >= 2015) score matrices for all matches; group stage settled with FIFA tiebreakers and official Annexe C third-place allocation; knockouts neutral-ground except when a venue-country host nation (per the fixed per-match schedule venues) is playing, in which case the host gets DC home advantage; 90-minute draws resolved by an Elo-expected-score Bernoulli coin (eloratings.net-style Elo through today).",
+  "sims": 20000,
+  "seed": 42,
+  "data_cutoff_date": "2026-07-05",
+  "created_utc": "Mon Jul  6 04:50:52 UTC 2026",
+  "git_head": "049e52856ef3795e529445f6572f49bc19a1fd30",
+  "dixon_coles": {
+    "home_adv": 0.20851313854184428,
+    "rho": -0.0882587533654809,
+    "mu": 0.06400170615848746,
+    "n_train": 10761,
+    "nll": 2012.7869109886603
+  },
+  "sim_wall_clock_seconds": 3.35,
+  "live_calibration": {
+    "n_matches": 84,
+    "t_full": 0.7439,
+    "helps": true,
+    "t_apply": 0.7848,
+    "loo_brier_raw": 0.4898,
+    "loo_brier_calibrated": 0.485
+  },
+  "teams_alive": 12
+}
