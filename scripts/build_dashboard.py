@@ -29,7 +29,7 @@ body {
   font: 15px/1.55 -apple-system, "Segoe UI", system-ui, sans-serif;
   padding: 48px 24px 96px;
 }
-main { max-width: 880px; margin: 0 auto; }
+main { max-width: 1080px; margin: 0 auto; }
 h1 { font-size: 22px; font-weight: 600; letter-spacing: 0.01em; }
 h2 {
   font-size: 12px; font-weight: 600; color: var(--dim);
@@ -66,6 +66,8 @@ tr.rnd td {
 td.desc { color: var(--dim); font-size: 12.5px; line-height: 1.45; }
 #allmatches tr:hover td { background: rgba(255,255,255,0.015); }
 #allmatches tr.rnd:hover td { background: none; }
+#allmatches td:nth-child(1), #allmatches td:nth-child(3),
+#allmatches td:nth-child(4), #allmatches td:nth-child(5) { white-space: nowrap; }
 .scoreline { color: var(--dim); font-size: 12px; font-family: ui-monospace, monospace; }
 input, button {
   background: #1d2125; color: var(--text); border: 1px solid var(--line);
