@@ -51,6 +51,21 @@ td.num, th.num { text-align: right; font-family: ui-monospace, monospace; font-s
 .lead { color: var(--good); } .trail { color: var(--bad); }
 td.dim { color: var(--dim); }
 .note { color: var(--dim); font-size: 13px; margin-top: 12px; }
+.chip {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.03em; white-space: nowrap;
+}
+.chip.right { background: rgba(93,187,122,0.12); color: var(--good); }
+.chip.wrong { background: rgba(201,111,111,0.12); color: var(--bad); }
+.chip.pending { background: rgba(79,163,255,0.10); color: var(--accent); }
+.chip.nf { background: rgba(255,255,255,0.05); color: var(--dim); }
+tr.rnd td {
+  border-top: none; padding: 22px 10px 6px; color: var(--dim);
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; font-weight: 600;
+}
+td.desc { color: var(--dim); font-size: 12.5px; line-height: 1.45; }
+#allmatches tr:hover td { background: rgba(255,255,255,0.015); }
+#allmatches tr.rnd:hover td { background: none; }
 .scoreline { color: var(--dim); font-size: 12px; font-family: ui-monospace, monospace; }
 input, button {
   background: #1d2125; color: var(--text); border: 1px solid var(--line);
@@ -85,13 +100,235 @@ def _rows(cells: list[list[str]], classes: list[str]) -> str:
     return "\n".join(out)
 
 
+def _round_of(date: dt.date) -> str:
+    if date <= dt.date(2026, 6, 27):
+        return "Group stage"
+    if date <= dt.date(2026, 7, 3):
+        return "Round of 32"
+    if date <= dt.date(2026, 7, 8):
+        return "Round of 16"
+    if date <= dt.date(2026, 7, 12):
+        return "Quarter-finals"
+    if date <= dt.date(2026, 7, 16):
+        return "Semi-finals"
+    if date == dt.date(2026, 7, 18):
+        return "Third place"
+    return "Final"
+
+
+def _forecast_row(ts: str, home: str, away: str, cache: dict):
+    """The published probabilities row for one match from one forecast run."""
+    if ts not in cache:
+        path = PREDICTIONS / ts / "match_probs_upcoming.csv"
+        cache[ts] = pl.read_csv(path).to_dicts() if path.exists() else []
+    for r in cache[ts]:
+        if {r["home"], r["away"]} == {home, away}:
+            return r
+    return None
+
+
+def _lean(fx: dict, knockout: bool) -> tuple[str, float]:
+    """(side we had likelier, its probability). Knockouts lean on advancing,
+    group matches on the modal 90-minute outcome including the draw."""
+    if knockout:
+        pa = fx.get("p_adv_home")
+        if pa is not None:
+            return (fx["home"], pa) if pa >= 0.5 else (fx["away"], fx["p_adv_away"])
+        if fx["dc_p_home"] >= fx["dc_p_away"]:
+            return fx["home"], fx["dc_p_home"]
+        return fx["away"], fx["dc_p_away"]
+    triples = [
+        (fx["home"], fx["dc_p_home"]),
+        ("the draw", fx["dc_p_draw"]),
+        (fx["away"], fx["dc_p_away"]),
+    ]
+    return max(triples, key=lambda t: t[1])
+
+
+def _chances(fx: dict, knockout: bool) -> str:
+    if knockout and fx.get("p_adv_home") is not None:
+        return f'{fx["p_adv_home"]:.0%} / {fx["p_adv_away"]:.0%}'
+    return f'{fx["dc_p_home"]:.0%} / {fx["dc_p_draw"]:.0%} / {fx["dc_p_away"]:.0%}'
+
+
+def _market_clause(brier, market_brier) -> str:
+    if market_brier is None:
+        return ""
+    if abs(brier - market_brier) < 0.005:
+        return " Dead heat with the market."
+    return " Beat the market here." if brier < market_brier else " The market read it better."
+
+
+def _all_matches_section(pred_dir) -> str:
+    """Every tournament match, played or not: the published call, the result,
+    and an honest verdict. Reads martj42 for the full list, the ledger for
+    scores, and each forecast run for the probabilities it published."""
+    from octopaul.ingest import results as results_mod
+
+    res = results_mod.load_results()
+    wc = res.filter(
+        (pl.col("tournament") == "FIFA World Cup") & (pl.col("date") >= pl.date(2026, 6, 11))
+    )
+    shootout_winner = {
+        frozenset({r["home_team"], r["away_team"]}): r["winner"]
+        for r in results_mod.load_shootouts()
+        .filter(pl.col("date") >= pl.date(2026, 6, 11))
+        .iter_rows(named=True)
+    }
+
+    led = pl.read_csv(PREDICTIONS / "scores_ledger.csv")
+    first = (
+        led.sort("prediction_ts").group_by(["date", "home", "away"], maintain_order=True).first()
+    )
+    # Keyed by unordered pair, matched within a day, the same tolerance the
+    # scorer uses: martj42 sometimes corrects a match date after the fact.
+    scored_by_pair: dict = {}
+    for r in first.iter_rows(named=True):
+        scored_by_pair.setdefault(frozenset({r["home"], r["away"]}), []).append(r)
+
+    def scored_row(date: dt.date, home: str, away: str):
+        for r in scored_by_pair.get(frozenset({home, away}), []):
+            if abs((dt.date.fromisoformat(r["date"]) - date).days) <= 1:
+                return r
+        return None
+
+    cache: dict = {}
+
+    entries = []
+    for m in wc.filter(pl.col("home_score").is_not_null()).iter_rows(named=True):
+        date, home, away = m["date"], m["home_team"], m["away_team"]
+        ko = date >= dt.date(2026, 6, 28)
+        hg, ag = m["home_score"], m["away_score"]
+        pens = ko and hg == ag
+        advancer = (
+            shootout_winner.get(frozenset({home, away}))
+            if pens
+            else (home if hg > ag else away)
+        ) if ko else None
+        score_html = f"{hg}-{ag}" + (", pens" if pens else "")
+
+        row = scored_row(date, home, away)
+        fx = _forecast_row(row["prediction_ts"], home, away, cache) if row else None
+        if row is None or fx is None:
+            entries.append(
+                {
+                    "date": date, "home": home, "away": away,
+                    "chances": "", "call": "", "result": score_html,
+                    "chip": '<span class="chip nf">no forecast</span>',
+                    "desc": "Nothing was committed before kickoff, so this match was never scored.",
+                }
+            )
+            continue
+
+        # Orient the forecast row to martj42's home/away for display.
+        flipped = fx["home"] != home
+        disp = dict(fx)
+        if flipped:
+            disp["home"], disp["away"] = fx["away"], fx["home"]
+            disp["dc_p_home"], disp["dc_p_away"] = fx["dc_p_away"], fx["dc_p_home"]
+            if fx.get("p_adv_home") is not None:
+                disp["p_adv_home"], disp["p_adv_away"] = fx["p_adv_away"], fx["p_adv_home"]
+
+        side, p = _lean(disp, ko)
+        if ko:
+            hit = side == advancer
+            pens_note = f"Level after 90, {advancer} took the shootout. " if pens else ""
+            if hit:
+                desc = f"{pens_note}Had {side} through at {p:.0%}."
+            else:
+                desc = f"{pens_note}Leaned {side} at {p:.0%}; {advancer} went through."
+        else:
+            outcome = {"H": home, "D": "the draw", "A": away}[row["outcome"]]
+            hit = side == outcome
+            if hit:
+                desc = f"Called {side} at {p:.0%}."
+            else:
+                finish = f"{outcome} won" if outcome != "the draw" else "it ended level"
+                desc = f"Leaned {side} at {p:.0%}; {finish} {hg}-{ag}."
+        desc += _market_clause(row["brier"], row["market_brier"])
+        desc += (
+            f' <span class="scoreline">Brier {row["brier"]:.2f}'
+            + (f' vs market {row["market_brier"]:.2f}' if row["market_brier"] is not None else "")
+            + "</span>"
+        )
+        entries.append(
+            {
+                "date": date, "home": home, "away": away,
+                "chances": _chances(disp, ko),
+                "call": _likeliest(disp.get("top_scorelines", "")),
+                "result": score_html,
+                "chip": f'<span class="chip {"right" if hit else "wrong"}">{"right" if hit else "wrong"}</span>',
+                "desc": desc,
+            }
+        )
+
+    played_keys = {(e["date"], frozenset({e["home"], e["away"]})) for e in entries}
+    for fx in pl.read_csv(pred_dir / "match_probs_upcoming.csv").iter_rows(named=True):
+        date = dt.date.fromisoformat(str(fx["date"]))
+        if (date, frozenset({fx["home"], fx["away"]})) in played_keys:
+            continue
+        ko = date >= dt.date(2026, 6, 28)
+        side, p = _lean(fx, ko)
+        goal = "to advance" if ko else "to win"
+        entries.append(
+            {
+                "date": date, "home": fx["home"], "away": fx["away"],
+                "chances": _chances(fx, ko),
+                "call": _likeliest(fx["top_scorelines"]),
+                "result": '<span class="scoreline">not played</span>',
+                "chip": '<span class="chip pending">pending</span>',
+                "desc": f"Plays {date:%b %d}. {side} {goal} at {p:.0%}.",
+            }
+        )
+
+    entries.sort(key=lambda e: (e["date"], e["home"]))
+    body = []
+    current_round = None
+    for e in entries:
+        rnd = _round_of(e["date"])
+        if rnd != current_round:
+            current_round = rnd
+            body.append(f'<tr class="rnd"><td colspan="7">{rnd}</td></tr>')
+        body.append(
+            f'<tr><td class="dim">{e["date"]:%m-%d}</td>'
+            f'<td>{flagged(e["home"])} v {flagged(e["away"])}</td>'
+            f'<td class="num">{e["chances"]}</td>'
+            f'<td class="num">{e["call"]}</td>'
+            f'<td class="num">{e["result"]}</td>'
+            f'<td>{e["chip"]}</td>'
+            f'<td class="desc">{e["desc"]}</td></tr>'
+        )
+    n_played = len(played_keys)
+    return f"""
+<h2>Every match, the call and the result</h2>
+<section><table id="allmatches">
+<tr><th>Date</th><th>Match</th><th class="num">Chances</th><th class="num">Call</th>
+<th class="num">Result</th><th>Verdict</th><th>How it went</th></tr>
+{"".join(body)}
+</table>
+<p class="note">All {len(entries)} matches so far, {n_played} played. Chances are the
+probabilities published before kickoff: home / draw / away for group games, and the
+advance split for knockouts, where a level 90 minutes goes to extra time and
+penalties. The earliest knockout forecasts predate the advance format and show
+home / draw / away. Call is the single most likely scoreline. Group verdicts compare the most
+likely outcome with what happened; knockout verdicts compare the side we had likelier
+to go through with who actually went through. Matches marked no forecast fell on days
+nothing was committed pre-kickoff, and they are never scored or backfilled. Semi-final
+and final rows appear once their matchups are set.</p></section>"""
+
+
+def _likeliest(scorelines: str) -> str:
+    return scorelines.split(":", 1)[0] if scorelines else ""
+
+
 def build(dynamic: bool = False) -> str:
     pred_dir = Path(sorted(glob.glob(str(PREDICTIONS / "*" / "meta.json")))[-1]).parent
     meta = json.loads((pred_dir / "meta.json").read_text())
     probs = pl.read_csv(pred_dir / "tournament_probs.csv")
     upcoming = pl.read_csv(pred_dir / "match_probs_upcoming.csv")
 
-    # Track record
+    # Track record, summary only; the full per-match story lives in the
+    # Every match section below.
     ledger_html = "<p class='note'>No matches scored yet.</p>"
     ledger_path = PREDICTIONS / "scores_ledger.csv"
     if ledger_path.exists():
@@ -102,30 +339,22 @@ def build(dynamic: bool = False) -> str:
                 .group_by(["date", "home", "away"], maintain_order=True)
                 .first()
             )
-            mb = per_match["brier"].mean()
-            kb = per_match["market_brier"].drop_nulls().mean()
+            with_mkt = per_match.filter(pl.col("market_brier").is_not_null())
+            mb = with_mkt["brier"].mean()
+            kb = with_mkt["market_brier"].mean()
+            wins = with_mkt.filter(pl.col("brier") < pl.col("market_brier")).height
             lead_cls, verdict = (
-                ("lead", "model leads") if mb < kb else ("trail", "market leads")
-            )
-            rows = _rows(
-                [
-                    [
-                        r["date"], f"{flagged(r['home'])} v {flagged(r['away'])}", r["actual_score"],
-                        f"{r['brier']:.3f}", f"{r['market_brier']:.3f}" if r["market_brier"] is not None else "",
-                    ]
-                    for r in per_match.iter_rows(named=True)
-                ],
-                ["", "", "num", "num", "num"],
+                ("lead", "the model leads") if mb < kb else ("trail", "the market leads")
             )
             ledger_html = f"""
-<table>
-<tr><th>Date</th><th>Match</th><th class="num">Score</th>
-<th class="num">Model Brier</th><th class="num">Market Brier</th></tr>
-{rows}
-</table>
-<p class="note">Mean Brier (first pre-kickoff forecast per match, lower is better):
-model <strong>{mb:.4f}</strong> vs market <strong>{kb:.4f}</strong>,
-<span class="{lead_cls}">{verdict}</span> after {per_match.height} match(es).</p>"""
+<p class="note" style="margin-top:0">Counting each match once, on its first
+pre-kickoff forecast, against matches with a market price. Lower Brier is better.</p>
+<p style="margin-top:10px;font-size:15px">Model <strong>{mb:.4f}</strong> vs de-vigged
+market <strong>{kb:.4f}</strong> over <strong>{with_mkt.height}</strong> matches,
+model better in <strong>{wins}</strong> of them:
+<span class="{lead_cls}">{verdict}</span>.</p>
+<p class="note">{per_match.height} matches scored in total, the rest lacked a saved
+market snapshot. The full match-by-match story is in the Every match table below.</p>"""
 
     tour_rows = _rows(
         [
@@ -154,6 +383,7 @@ model <strong>{mb:.4f}</strong> vs market <strong>{kb:.4f}</strong>,
     )
 
     bracket_html = _bracket_section(pred_dir)
+    all_matches_html = _all_matches_section(pred_dir)
 
     built = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     return f"""<!doctype html>
@@ -168,6 +398,8 @@ data through <code>{meta["data_cutoff_date"]}</code>,
 
 <h2>Track record, model vs market</h2>
 <section>{ledger_html}</section>
+
+{all_matches_html}
 
 <h2>Tournament forecast, top 14</h2>
 <section><table>
