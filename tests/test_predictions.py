@@ -102,8 +102,17 @@ def test_simulation_deterministic_per_seed(sim_run):
     rp, inputs, counts, n = sim_run
     again = rp.simulate(inputs, n, seed=7)
     assert again == counts
+    # Different seeds must disagree while any randomness remains. Once every
+    # group game is played and every knockout winner is pinned, the simulation
+    # is fully determined and seeds legitimately agree.
+    undecided = any(f["hg"] is None for f in inputs["group_fixtures"]) or any(
+        pair not in inputs["ko_winners_by_pair"] for pair in inputs["ko_no_by_pair"]
+    )
     other = rp.simulate(inputs, n, seed=8)
-    assert other != counts
+    if undecided:
+        assert other != counts
+    else:
+        assert other == counts
 
 
 def test_sanity_check_rejects_violations(sim_run):
@@ -120,11 +129,16 @@ def test_sanity_check_rejects_violations(sim_run):
 def test_upcoming_match_probs(sim_run):
     rp, inputs, _, _ = sim_run
     up = rp.upcoming_match_probs(inputs)
-    assert up.height > 0
     assert up.columns == [
         "date", "home", "away", "dc_p_home", "dc_p_draw", "dc_p_away",
         "p_adv_home", "p_adv_away", "elo_expected_score", "top_scorelines", "p_over_2_5",
     ]
+    if up.height == 0:
+        # Tournament over: nothing left to forecast, empty frame with the
+        # right schema is the correct answer.
+        assert all(f["hg"] is not None for f in inputs["group_fixtures"])
+        assert all(p in inputs["ko_winners_by_pair"] for p in inputs["ko_no_by_pair"])
+        return
     sums = up.select(
         (pl.col("dc_p_home") + pl.col("dc_p_draw") + pl.col("dc_p_away"))
     ).to_series()

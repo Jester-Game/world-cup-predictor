@@ -30,23 +30,29 @@ built-in margin so what is left is a fair probability. That is the bar to clear.
 
 ## How octopaul compares to the market
 
-Predictions are committed before each match and scored afterward into
-[`predictions/scores_ledger.csv`](predictions/scores_ledger.csv). Read that file for
-the live numbers. Counting each match once, on its first pre-kickoff forecast, and
-only matches where a market price exists, it stands at 68 matches through the first
-knockout days:
+The tournament is over. Spain won it, beating Argentina 1-0 in extra time in the
+final on July 19. The last committed forecast before we stepped away had Spain as
+title favorite at 28.5 percent with Argentina second at 26.5, and those two were
+also the model's top two by chance of reaching the final. The number one pick
+lifted the trophy against the number two. That is one tournament, not proof of
+anything, but it is the record.
+
+Predictions were committed before each match and scored afterward into
+[`predictions/scores_ledger.csv`](predictions/scores_ledger.csv). Counting each
+match once, on its first pre-kickoff forecast, and only matches where a market
+price exists, the final tally is 75 matches:
 
 | Source | Mean Brier | Individual matchups |
 |---|:---:|:---:|
-| octopaul model | 0.5106 | won 34 of 68 |
-| de-vigged market | 0.5120 | won 34 of 68 |
+| octopaul model | 0.5125 | won 37 of 75 |
+| de-vigged market | 0.5128 | won 38 of 75 |
 
 Brier score measures how well calibrated a probability was, ranging from 0 for a
 perfect call to 2 for the worst possible one. Lower is better.
 
-The honest framing is that this is a coin flip. The model is a hair ahead on the
-mean, the matchups are split exactly down the middle, and the lead has changed
-hands almost daily since the opener. Here is why it swings:
+The honest framing is that this ended a coin flip. The model finished a hair ahead
+on the mean, the market won one more individual matchup, and the lead changed
+hands almost daily from the opener to the end. Here is why it swung:
 
 - **On upset days the model pulls ahead.** When favorites get held, octopaul gains
   ground because it never overcommits to a strong team the way the market does. On
@@ -56,8 +62,14 @@ hands almost daily since the opener. Here is why it swings:
   market's extra confidence pays off. On 16 June, 🇫🇷 France, 🇳🇴 Norway, and
   🇦🇷 Argentina all won, and the market scored better on those.
 
-Over 68 matches those two patterns roughly cancel. We do not claim octopaul beats
-the market. It is neck and neck, and we will let the ledger keep deciding.
+Over 75 matches those two patterns roughly cancelled. We do not claim octopaul
+beat the market. It finished neck and neck with it, which against the best
+public forecaster in the world is the result we set out to defend.
+
+Twelve matches, including both semi-finals and the final, fell on days when
+nothing was committed before kickoff. They are never scored and never backfilled;
+[`docs/retrospective.md`](docs/retrospective.md) shows what the specification
+would have said for each, clearly labeled as computed after the fact.
 
 The chart shows every scored match as the gap between the two Brier scores. A
 filled bar above the line is a match the model called better than the market, an
