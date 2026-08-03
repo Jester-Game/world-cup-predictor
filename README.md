@@ -1,12 +1,61 @@
 # octopaul
 
-octopaul forecasts the 2026 World Cup. It produces a probability for every match
-and simulates the whole 48-team tournament, then keeps an honest scorecard of how
-right it was.
+octopaul forecast the 2026 World Cup. It gave a probability to every match, simulated
+the whole 48-team tournament, committed each forecast to git before kickoff, and kept
+an honest scorecard against the betting market. It finished level with the market over
+75 matches, and the team it made favourite won the thing.
 
 It is named after Paul the Octopus, who called the 2010 World Cup from a tank with
 two boxes of mussels. octopaul swaps the mussels for statistics, and unlike Paul it
 shows its work.
+
+The tournament is over, so the forecasting record is closed and cannot change. What
+you can still do is point it at any past tournament in the archive and watch it
+forecast matches it has never seen. That takes three commands and no API keys, and
+[Getting it running](#getting-it-running) is the whole of it.
+
+## Getting it running
+
+Three commands, no API keys, about 13 MB of download. Tested from a clean clone.
+
+```bash
+uv sync
+uv run octopaul setup
+uv run octopaul backtest --year 2018
+```
+
+`setup` downloads the international match archive and checks it. The 2026 fixture
+list ships with the repo. If you already keep the archive somewhere else, point
+`OCTOPAUL_DATA_ROOM` at it and skip the download.
+
+## Testing it against past tournaments
+
+The interesting thing to do with a forecaster is aim it at matches it has never
+seen. `octopaul backtest` fits the model on everything up to the day before a
+tournament starts, then scores every match of it. Nothing after the cutoff is
+visible to the fit, and a leakage assert re-checks that after the filter runs.
+
+```bash
+uv run octopaul backtest --list "cup"        # what is available
+uv run octopaul backtest --year 2014         # one World Cup
+uv run octopaul backtest --year 2018 2022    # several, plus a pooled summary
+uv run octopaul backtest                     # every World Cup, 1930 to 2026
+uv run octopaul backtest --tournament "Copa América" --year 2024
+```
+
+The archive holds 201 tournaments, so Euros, Copa América, the Asian Cup and the
+Africa Cup of Nations all work the same way. Each run compares Elo against three
+Dixon-Coles decay settings and a uniform baseline, prints a calibration table,
+and writes the per-match scores to `data/processed/backtests/`.
+
+Pooled over every World Cup from 1930 to 2026, that is 1,049 scoreable matches,
+Dixon-Coles finishes ahead of Elo on Brier by 0.0092 with a standard error of
+0.0063, ahead on RPS, and fractionally behind on log loss. Real but small, which
+is the honest summary of most of this project.
+
+Early editions field teams with no prior international record. No model can price
+those matches, so they are dropped and the count is printed rather than quietly
+absorbed.
 
 ## The honest goal
 
@@ -95,7 +144,7 @@ one job.
 
 ```mermaid
 flowchart TD
-    A["Ingest<br/>historical results since 1872<br/>2026 schedule and squads<br/>live scores, daily market odds"]
+    A["Ingest<br/>historical results since 1872<br/>2026 schedule and venues<br/>live scores, daily market odds"]
     B["Team strength<br/>Elo ratings<br/>time-decayed Dixon-Coles"]
     C["Match engine<br/>scoreline distribution per fixture<br/>altitude adjustment"]
     D["Tournament Monte Carlo<br/>thousands of full 48-team brackets<br/>FIFA tiebreakers"]
@@ -183,25 +232,31 @@ So the live model is, deliberately, a well-tuned Dixon-Coles plus an altitude
 adjustment plus the tournament simulation around it. That is not a letdown. It is the
 honest finding.
 
-## How to run it
+Most of those experiments needed roughly 1.2 GB of squad, transfer and event data
+that the model itself never touches. Carrying that here would mean every reader
+downloads a gigabyte to run code that was tested and set aside, so the experiment
+scripts are not in this tree. They are in the history: `git show v1.0-tournament`
+lists them, and each null result has its own commit explaining what was tried and
+what came back. The ablation harness they all ran through, `eval/ablation.py`, is
+still here, because `backtest` uses it.
 
-```bash
-uv sync
-uv run octopaul <command>
-```
+## Everything else
 
 | Command | What it does |
 |---|---|
+| `octopaul setup` | download the match archive and check it, run this first |
+| `octopaul backtest` | score the model against a past tournament |
 | `octopaul show` | the latest forecast and the track record against the market |
-| `octopaul live` | the live scoreboard |
-| `octopaul sim` | an exploratory simulation, for poking at scenarios |
-| `octopaul daily` | the full routine: refresh data, forecast, score, rebuild the dashboard |
-| `octopaul serve` | a local interactive web dashboard at `http://127.0.0.1:8765` |
-| `octopaul dashboard` | build the static dashboard and open it |
 | `octopaul predict` | run the Monte Carlo and write a new timestamped forecast |
 | `octopaul score` | score finished fixtures into the ledger |
-| `octopaul scout <team>` | the LLM injury-news reader for a team |
 | `octopaul validate` | run the data gate that must pass before a modeling run |
+| `octopaul dashboard` | build the static dashboard and open it |
+| `octopaul serve` | a local interactive web dashboard at `http://127.0.0.1:8765` |
+| `octopaul sim` | an exploratory simulation, for poking at scenarios |
+| `octopaul live` | the live scoreboard |
+| `octopaul daily` | the full routine: refresh data, forecast, score, rebuild the dashboard |
+| `octopaul scout <team>` | the LLM injury-news reader for a team |
+| `octopaul update` | refresh the match archive to the latest upstream |
 | `octopaul keys` | check which optional API keys are set |
 
 After a `daily` run, commit the `predictions/` directory. The git timestamp is the
@@ -224,20 +279,21 @@ Copy [`.env.example`](.env.example) to `.env` and fill in whichever you want. Th
 ## Layout
 
 ```
-src/octopaul/ingest/      data loaders, the only path to the raw data room
-src/octopaul/models/      Elo, Dixon-Coles
-src/octopaul/features/    venue features including altitude
+src/octopaul/ingest/      the only path to the data, plus live scores
+src/octopaul/models/      Elo and Dixon-Coles
+src/octopaul/features/    venue elevation and the altitude adjustment
 src/octopaul/eval/        scoring metrics, market check, ablation harness
+src/octopaul/tournament/  group tiebreakers, third-place table, bracket
 src/octopaul/intel/       the LLM scout, which reads news and never computes a number
-scripts/                  prediction runner, backtests, ablations, dashboard
-predictions/              committed forecasts and scores_ledger.csv
-docs/design.md            the full architecture spec
-docs/ledger.svg           per-match Brier gap chart, rebuilt by scripts/build_charts.py
+scripts/                  setup, backtest, prediction runner, dashboard, charts
+data/schedule/            the 2026 fixture list, committed, 40 KB
+data/raw/                 the match archive, downloaded by setup, gitignored
+predictions/              every committed forecast and scores_ledger.csv
+docs/design.md            the architecture spec written before any of it existed
+docs/retrospective.md     post-hoc reads on the matches never forecast, labelled
+docs/ledger.svg           per-match Brier gap chart, rebuilt by build_charts.py
 docs/timeline.svg         the running-mean lead-change chart, same script
 ```
-
-The raw data lives outside the repo in a data room, set by `OCTOPAUL_DATA_ROOM`, and
-is reached only through the loaders in `src/octopaul/ingest/`.
 
 ## Tests
 
