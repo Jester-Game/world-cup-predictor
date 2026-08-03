@@ -10,16 +10,32 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-COLAB = """\
-# On Colab this fetches the project. Locally it does nothing.
-import sys, subprocess, pathlib
-if "google.colab" in sys.modules and not pathlib.Path("world-cup-predictor").exists():
-    subprocess.run(["git", "clone", "-q",
-                    "https://github.com/REPLACE-WITH-YOUR/world-cup-predictor"], check=True)
-    %cd world-cup-predictor
+REPO_URL = "https://github.com/Jester-Game/world-cup-predictor"
+
+COLAB = f'''\
+# On Colab this clones the project, installs it and fetches the 7 MB of data.
+# On your own machine it does nothing, because you already have both.
+import os, pathlib, subprocess, sys
+
+REPO = "{REPO_URL}"
+
+if "google.colab" in sys.modules:
+    root = pathlib.Path("/content/world-cup-predictor")
+    if not root.exists():
+        clone = subprocess.run(["git", "clone", "-q", REPO, str(root)],
+                               capture_output=True, text=True)
+        if clone.returncode:
+            raise SystemExit(
+                "Could not clone the repository.\\n"
+                "If it is private, Colab has no way to read it. Make the repo "
+                "public, or open this notebook from a machine that has access.\\n\\n"
+                + clone.stderr.strip()
+            )
+    os.chdir(root)
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-e", "."], check=True)
     subprocess.run([sys.executable, "scripts/setup_data.py", "core"], check=True)
-print("ready")"""
+
+print("ready:", os.getcwd())'''
 
 
 def md(*lines: str) -> dict:
@@ -38,6 +54,74 @@ def _src(lines) -> list[str]:
 
 
 NOTEBOOKS: dict[str, list[dict]] = {}
+
+GH = REPO_URL.replace("https://github.com/", "")
+CO = f"https://colab.research.google.com/github/{GH}/blob/main/notebooks"
+
+# 0. Start here, the shareable launcher
+NOTEBOOKS["00_start_here.ipynb"] = [
+    md("# World Cup Predictor",
+       "",
+       "A working football forecasting system, taken apart so you can see how it is",
+       "built. It rates every international team, turns any fixture into a",
+       "probability, simulates a whole tournament, then grades itself honestly",
+       "against the betting market.",
+       "",
+       "It ran live through the 2026 World Cup with every forecast committed before",
+       "kickoff, so the record cannot be edited after the fact. Over 75 matches it",
+       "finished level with the market.",
+       "",
+       "**Run the cell below.** It takes about a minute and sets up everything."),
+    code(COLAB),
+    md("## Check it works",
+       "",
+       "This fits the model on every match up to the day before the 2018 World Cup,",
+       "then forecasts a game it has never seen."),
+    code("from worldcup.models import dixon_coles",
+         "import datetime as dt, polars as pl",
+         "from worldcup.ingest import results",
+         "",
+         "cutoff = dt.date(2018, 6, 13)  # the day before the 2018 World Cup",
+         "train = results.played().filter(pl.col('date') <= cutoff)",
+         "model = dixon_coles.fit(train, through=cutoff, train_start=dt.date(2007, 1, 1))",
+         "",
+         "ph, pd, pa = model.outcome_probs('France', 'Croatia', neutral=True)",
+         "print(f'France {ph:.1%}   draw {pd:.1%}   Croatia {pa:.1%}')",
+         "print('\\nThat is the 2018 final, forecast without ever seeing it.')",
+         "print('France won 4-2.')"),
+    md("If that printed three probabilities, everything is working.",
+       "",
+       "## The guided path",
+       "",
+       "Six notebooks, in order. Each one ends where the next begins. Every import is",
+       "explained the first time it appears, and the maths arrives when you need it.",
+       "",
+       f"1. [The data]({CO}/01_the_data.ipynb) — load 49,000 matches, measure home advantage yourself",
+       f"2. [Rating teams]({CO}/02_rating_teams.ipynb) — Elo, the logistic function, learning from error",
+       f"3. [Predicting a match]({CO}/03_predicting_a_match.ipynb) — Poisson goals, maximum likelihood",
+       f"4. [Simulating a tournament]({CO}/04_simulating_a_tournament.ipynb) — Monte Carlo, standard error",
+       f"5. [Was it any good?]({CO}/05_was_it_any_good.ipynb) — proper scoring rules, calibration",
+       f"6. [Test your own idea]({CO}/06_test_your_own_idea.ipynb) — leakage, placebos, honest nulls",
+       "",
+       "Start with notebook 1. Each opens in Colab the same way this one did.",
+       "",
+       f"Source: [{GH}]({REPO_URL})"),
+    md("## Or just play",
+       "",
+       "Pick any tournament in the archive and watch the model forecast it cold.",
+       "There are 201 to choose from, going back to 1872."),
+    code("import subprocess, sys",
+         "",
+         "out = subprocess.run([sys.executable, 'scripts/backtest.py', '--year', '2014'],",
+         "                     capture_output=True, text=True).stdout",
+         "print(out[-1800:])"),
+    md("Change `'2014'` to any World Cup year, or swap in another competition:",
+       "",
+       "```python",
+       "['scripts/backtest.py', '--tournament', 'Copa América', '--year', '2024']",
+       "['scripts/backtest.py', '--list', 'cup']   # see what is available",
+       "```"),
+]
 
 # 1. The data
 NOTEBOOKS["01_the_data.ipynb"] = [

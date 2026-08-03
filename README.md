@@ -1,5 +1,7 @@
 # World Cup Predictor
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Jester-Game/world-cup-predictor/blob/main/notebooks/00_start_here.ipynb)
+
 A working football forecasting system, taken apart so you can see how it is
 built. It rates every international team, turns any fixture into a probability,
 simulates a whole tournament, and then grades itself honestly against the
@@ -40,9 +42,13 @@ World Cup, forecasts all 64 matches it has never seen, and scores itself.
 uv run jupyter lab notebooks/
 ```
 
-**On Colab?** Open any notebook from `notebooks/`. The first cell clones the
-project, installs it and downloads the data, so there is nothing to set up
-locally.
+**On Colab?** Click the badge at the top, or open any notebook from `notebooks/`.
+The first cell clones the project, installs it and downloads the data, so there
+is nothing to set up locally.
+
+Colab reads this repository over plain HTTPS with no credentials, so the
+notebooks only work once the repository is public. While it is private the first
+cell stops with a message saying exactly that, rather than failing obscurely.
 
 ---
 
@@ -54,6 +60,7 @@ rather than up front.
 
 | # | Notebook | What you build | Maths and ideas |
 |---|---|---|---|
+| 0 | `00_start_here.ipynb` | Setup, and a forecast of the 2018 final it has never seen | the shareable entry point |
 | 1 | `01_the_data.ipynb` | Load 49,000 matches, measure home advantage yourself | dataframes, base rates |
 | 2 | `02_rating_teams.ipynb` | One strength number per team | logistic function, learning from prediction error |
 | 3 | `03_predicting_a_match.ipynb` | Full scoreline probabilities for any fixture | Poisson processes, maximum likelihood, exponential decay |
