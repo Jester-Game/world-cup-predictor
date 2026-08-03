@@ -490,11 +490,6 @@ def _dynamic_panels() -> str:
 <span id="oddsmeta" class="note"></span></div>
 <div id="odds"></div></section>
 
-<h2>Player stats</h2>
-<section><div class="controls">
-<input id="pq" placeholder="filter by player or team" size="32"></div>
-<div id="players" style="max-height:340px;overflow-y:auto"></div></section>
-
 <h2>Intelligence (LLM scout: web search, sourced, never a probability)</h2>
 <section><div class="controls">
 <input id="steam" placeholder="team, e.g. United States" size="28">
@@ -560,12 +555,6 @@ async function refreshOdds() {
   })), ["match", "commence", "books", "best"]);
 }
 
-async function refreshPlayers() {
-  const rows = await j("/api/players?q=" + encodeURIComponent($("pq").value));
-  renderTable($("players"), rows, ["team", "player", "pos", "age_at_kickoff",
-    "market_value_eur", "minutes_1y", "goals_per90_1y", "injury_days_2y"]);
-}
-
 async function refreshLog() {
   try {
     const rows = await j("/api/log?n=60");
@@ -583,10 +572,6 @@ async function refreshLog() {
     $("log").replaceChildren(box);
   } catch (e) {}
 }
-
-$("pq").addEventListener("input", () => {
-  clearTimeout(window._pt); window._pt = setTimeout(refreshPlayers, 250);
-});
 
 $("sbtn").addEventListener("click", async () => {
   $("sbtn").disabled = true;
@@ -639,7 +624,7 @@ $("oddsbtn").addEventListener("click", async () => {
 });
 
 refreshLive(); setInterval(refreshLive, 60000);
-refreshOdds(); refreshPlayers();
+refreshOdds();
 refreshLog(); setInterval(refreshLog, 5000);
 </script>"""
 

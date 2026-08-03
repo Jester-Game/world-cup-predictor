@@ -1,11 +1,13 @@
 """octopaul CLI, every routine operation as one command, no assistant required.
 
 Commands:
-  update    refresh martj42 CSVs in the data room (validated, .bak kept)
+  setup     download the match archive, then check it; run this first
+  backtest  score the model against a past tournament, any in the data
+  update    refresh the match CSVs to the latest upstream (validated, .bak kept)
   predict   run the Monte Carlo, write a new predictions/<UTC>/ directory
   score     score every finished fixture into predictions/scores_ledger.csv
   sheet     regenerate the paper money sheet for the newest predictions
-  validate  run the data room gate
+  validate  run the data gate
   live      print the live ESPN scoreboard
   show      latest tournament table, upcoming match probs, ledger summary
   daily     update -> predict -> score -> sheet, stopping at first failure
@@ -35,6 +37,15 @@ from octopaul.config import KEY_HINTS, PREDICTIONS, PROJECT_ROOT, get_key
 
 def _script(name: str, *args: str) -> int:
     return subprocess.call([sys.executable, str(PROJECT_ROOT / "scripts" / name), *args])
+
+
+def _backtest_args(args) -> list[str]:
+    if args.list is not None:
+        return ["--list", args.list] if args.list else ["--list"]
+    out = ["--tournament", args.tournament]
+    if args.year:
+        out += ["--year", *(str(y) for y in args.year)]
+    return out
 
 
 def cmd_update() -> int:
@@ -185,6 +196,11 @@ def main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("setup")
+    p_back = sub.add_parser("backtest")
+    p_back.add_argument("--tournament", default="FIFA World Cup")
+    p_back.add_argument("--year", type=int, nargs="+")
+    p_back.add_argument("--list", nargs="?", const="", metavar="TEXT")
     sub.add_parser("update")
     p_pred = sub.add_parser("predict")
     p_pred.add_argument("--sims", type=int, default=20_000)
@@ -209,6 +225,8 @@ def main() -> None:
     args = parser.parse_args()
 
     dispatch = {
+        "setup": lambda: _script("setup_data.py"),
+        "backtest": lambda: _script("backtest.py", *_backtest_args(args)),
         "update": lambda: cmd_update(),
         "predict": lambda: _script(
             "run_predictions.py", "--sims", str(args.sims), "--seed", str(args.seed)

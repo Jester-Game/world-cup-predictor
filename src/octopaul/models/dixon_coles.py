@@ -16,7 +16,10 @@ The tau correction reweights only scorelines (0,0), (1,0), (0,1), (1,1):
 Modeling choices:
 - Time decay: w = exp(-xi * days_before_cutoff), default xi = 0.0018, a half-life
   near 385 days, tuned for sparse international schedules.
-- Training window: played matches with date >= 2015-01-01 and <= `through`.
+- Training window: played matches with date >= 2015-01-01 and <= `through`, or
+  from `train_start` when given, which backtests use to give an older tournament
+  the same length of history. Decay makes the exact start nearly irrelevant:
+  at the default xi a match 11 years old carries weight below 0.001.
   Teams with fewer than 15 appearances are dropped along with their matches;
   excluded counts are exposed on the model. Counts are taken before exclusion,
   so a kept team may end with slightly fewer than 15 usable matches.
@@ -170,11 +173,12 @@ def _prepare(
     results: pl.DataFrame | None = None,
     through: str | dt.date | None = None,
     xi: float = DEFAULT_XI,
+    train_start: dt.date | None = None,
 ) -> dict:
     """Build training arrays: teams, indices, scores, weights, exclusion counts."""
     if isinstance(through, str):
         through = dt.date.fromisoformat(through)
-    df = results_mod.played(results).filter(pl.col("date") >= TRAIN_START)
+    df = results_mod.played(results).filter(pl.col("date") >= (train_start or TRAIN_START))
     if through is not None:
         df = df.filter(pl.col("date") <= through)
     if df.height == 0:
@@ -308,8 +312,9 @@ def fit(
     results: pl.DataFrame | None = None,
     through: str | dt.date | None = None,
     xi: float = DEFAULT_XI,
+    train_start: dt.date | None = None,
 ) -> DCModel:
-    data = _prepare(results, through, xi)
+    data = _prepare(results, through, xi, train_start)
     teams = data["teams"]
     n = len(teams)
     args = (n, data["hi"], data["ai"], data["x"], data["y"], data["h"], data["w"])

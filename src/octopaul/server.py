@@ -4,7 +4,6 @@
   GET  /api/live           ESPN scoreboard, live (cached 30s to be polite)
   GET  /api/odds           newest SAVED odds snapshot (no API spend)
   POST /api/odds/refresh   fetch a fresh snapshot, SPENDS 2 of 500 monthly credits
-  GET  /api/players?q=     player stats rows (substring filter on player/team)
   POST /api/scout          {"team": ...} -> LLM officer report (20-40s, Groq)
   POST /api/simulate       {"sims": N} -> exploratory in-memory Monte Carlo;
                            NOT written to predictions/. The committed record
@@ -88,23 +87,6 @@ def latest_odds_summary() -> dict:
     return {"snapshot": path.name, "games": games}
 
 
-def players_table(query: str = "") -> list[dict]:
-    path = PROCESSED / "players" / "player_stats.csv"
-    if not path.exists():
-        return []
-    df = pl.read_csv(path).select(
-        "team", "player", "pos", "age_at_kickoff", "market_value_eur",
-        "minutes_1y", "goals_per90_1y", "assists_per90_1y", "injury_days_2y",
-    )
-    if query:
-        q = query.lower()
-        df = df.filter(
-            pl.col("player").str.to_lowercase().str.contains(q, literal=True)
-            | pl.col("team").str.to_lowercase().str.contains(q, literal=True)
-        )
-    return df.head(200).to_dicts()
-
-
 def run_exploratory_sim(sims: int) -> dict:
     """Exploratory Monte Carlo via subprocess; deliberately NOT written to predictions/."""
     import subprocess
@@ -155,9 +137,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(rows)
             elif url.path == "/api/odds":
                 self._json(latest_odds_summary())
-            elif url.path == "/api/players":
-                q = parse_qs(url.query).get("q", [""])[0]
-                self._json(players_table(q))
             elif url.path == "/api/log":
                 n = int(parse_qs(url.query).get("n", ["50"])[0])
                 self._json(tail(min(n, 500)))

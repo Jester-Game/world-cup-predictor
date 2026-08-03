@@ -1,18 +1,23 @@
-"""Paths into the data room (raw downloads, outside the repo) and project storage."""
+"""Where the data lives and where the project writes.
+
+Everything defaults to inside the repo, so a fresh clone works with no manual
+setup. `octopaul setup` downloads the results archive into data/raw. Point
+OCTOPAUL_DATA_ROOM at another directory if you already keep the files elsewhere.
+"""
 
 import os
 from pathlib import Path
 
-DATA_ROOM = Path(os.environ.get("OCTOPAUL_DATA_ROOM", "/Users/sid/Documents/#36 World Cup"))
-
-RESULTS_DIR = DATA_ROOM / "international_results-master"
-SCHEDULE_DIR = DATA_ROOM / "2026 WC Schedule"
-STATSBOMB_DATA = DATA_ROOM / "statsbomb-wc" / "data"
-TM_ARCHIVE = DATA_ROOM / "archive"
-TM_DATALAKE = DATA_ROOM / "football-datasets-main" / "datalake" / "transfermarkt"
-FIFA_SQUADS_PDF = DATA_ROOM / "SquadLists-English.pdf"
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+# Downloaded, gitignored: martj42 international results (CC0), about 13 MB.
+DATA_ROOM = Path(os.environ.get("OCTOPAUL_DATA_ROOM", PROJECT_ROOT / "data" / "raw"))
+RESULTS_DIR = DATA_ROOM / "international_results-master"
+
+# Committed: the 2026 fixture list, venues, groups and teams from openfootball
+# (public domain), about 40 KB. Fixed now the tournament is over.
+SCHEDULE_DIR = PROJECT_ROOT / "data" / "schedule"
+
 PROCESSED = PROJECT_ROOT / "data" / "processed"
 PREDICTIONS = PROJECT_ROOT / "predictions"
 

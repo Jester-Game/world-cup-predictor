@@ -3,7 +3,7 @@
 import json
 
 import octopaul.oplog as oplog
-from octopaul.server import latest_odds_summary, players_table
+from octopaul.server import latest_odds_summary
 
 
 def test_oplog_roundtrip(tmp_path, monkeypatch):
@@ -23,14 +23,6 @@ def test_oplog_tail_survives_garbage(tmp_path, monkeypatch):
         f.write("not json\n")
     events = oplog.tail(10)
     assert len(events) == 2 and "unparseable" in events[1]["message"]
-
-
-def test_players_table_filters():
-    rows = players_table("argentina")
-    assert rows and all(
-        "argentina" in (r["team"] or "").lower() or "argentina" in (r["player"] or "").lower()
-        for r in rows
-    )
 
 
 def test_odds_summary_reads_saved_snapshot():

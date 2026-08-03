@@ -91,6 +91,7 @@ def _nll_and_grad(theta: np.ndarray, X: np.ndarray, Y: np.ndarray):
 def fit_elo_outcome(
     results: pl.DataFrame | None = None,
     through: str | dt.date | None = None,
+    train_start: dt.date | None = None,
 ) -> EloOutcomeModel:
     """Fit the softmax head on internationals through `through`.
 
@@ -115,7 +116,7 @@ def fit_elo_outcome(
     for date, home, away, hs, as_, tournament, neutral in rows:
         r_home = ratings.get(home, INITIAL_RATING)
         r_away = ratings.get(away, INITIAL_RATING)
-        if date >= TRAIN_START:
+        if date >= (train_start or TRAIN_START):
             xs.append(
                 (r_home - r_away + (0.0 if neutral else HOME_ADVANTAGE)) / _SCALE
             )
