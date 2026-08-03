@@ -2,9 +2,9 @@
 
 import json
 
-import octopaul.intel.groq_client as gc
-import octopaul.intel.officer as officer
-from octopaul.intel.groq_client import _key
+import worldcup.intel.groq_client as gc
+import worldcup.intel.officer as officer
+from worldcup.intel.groq_client import _key
 
 
 def test_env_file_is_authoritative_over_shell(monkeypatch, tmp_path):

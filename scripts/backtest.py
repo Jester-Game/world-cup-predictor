@@ -2,7 +2,7 @@
 
 Each held-out World Cup (2022, 2018) is fit only on matches dated on/before the
 day before its first match, then scored on all 64 matches with brier/log_loss/rps
-via octopaul.eval.ablation. Models: B0 Elo + softmax head; B1 time-decayed
+via worldcup.eval.ablation. Models: B0 Elo + softmax head; B1 time-decayed
 Dixon-Coles over xi in {0.0009, 0.0018, 0.0036}; uniform (added by the harness).
 
 OUTCOME DEFINITION: martj42 results.csv records the score after extra time but
@@ -23,11 +23,11 @@ import math
 import numpy as np
 import polars as pl
 
-from octopaul.config import PROCESSED
-from octopaul.eval.ablation import assert_no_leakage, score_models, summarize
-from octopaul.ingest import results as results_mod
-from octopaul.models import dixon_coles
-from octopaul.models.elo_outcome import fit_elo_outcome
+from worldcup.config import PROCESSED
+from worldcup.eval.ablation import assert_no_leakage, score_models, summarize
+from worldcup.ingest import results as results_mod
+from worldcup.models import dixon_coles
+from worldcup.models.elo_outcome import fit_elo_outcome
 
 XI_GRID = (0.0009, 0.0018, 0.0036)
 CALIBRATION_BINS = ((1 / 3, 0.45), (0.45, 0.60), (0.60, 0.80), (0.80, 1.0))

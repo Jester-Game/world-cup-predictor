@@ -1,4 +1,4 @@
-"""Report the live calibration fit on octopaul's scored 2026 predictions.
+"""Report the live calibration fit on worldcup's scored 2026 predictions.
 
 Fits a temperature on every match played so far and prints whether it helps out
 of sample, plus a favorite-bucket reliability table. The same fit is applied
@@ -12,7 +12,7 @@ import sys
 
 import numpy as np
 
-from octopaul.eval import live_calibration as lc
+from worldcup.eval import live_calibration as lc
 
 
 def main() -> int:

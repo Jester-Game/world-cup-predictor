@@ -9,7 +9,7 @@ contribution of the low-score correction itself.
 import numpy as np
 import pytest
 
-from octopaul.models import dixon_coles as dc
+from worldcup.models import dixon_coles as dc
 
 
 @pytest.fixture(scope="module")

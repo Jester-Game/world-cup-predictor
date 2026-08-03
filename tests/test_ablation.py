@@ -7,14 +7,14 @@ import numpy as np
 import polars as pl
 import pytest
 
-from octopaul.eval.ablation import (
+from worldcup.eval.ablation import (
     assert_no_leakage,
     score_models,
     summarize,
     uniform_probs,
 )
-from octopaul.models.elo import INITIAL_RATING
-from octopaul.models.elo_outcome import fit_elo_outcome
+from worldcup.models.elo import INITIAL_RATING
+from worldcup.models.elo_outcome import fit_elo_outcome
 
 
 # Synthetic match history for the Elo outcome head: four teams of graded true

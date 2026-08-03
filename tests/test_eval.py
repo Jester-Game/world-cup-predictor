@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from octopaul.eval.metrics import brier, devig_proportional, log_loss, rps
+from worldcup.eval.metrics import brier, devig_proportional, log_loss, rps
 
 
 def test_brier_certain_correct_is_zero():

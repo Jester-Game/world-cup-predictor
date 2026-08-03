@@ -10,7 +10,7 @@ import datetime
 import polars as pl
 import pytest
 
-from octopaul.features.venue import (
+from worldcup.features.venue import (
     DEFAULT_LOWLAND_M,
     add_elevation,
     city_elevation,

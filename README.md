@@ -1,299 +1,198 @@
-# octopaul
+# World Cup Predictor
 
-octopaul forecast the 2026 World Cup. It gave a probability to every match, simulated
-the whole 48-team tournament, committed each forecast to git before kickoff, and kept
-an honest scorecard against the betting market. It finished level with the market over
-75 matches, and the team it made favourite won the thing.
+A working football forecasting system, taken apart so you can see how it is
+built. It rates every international team, turns any fixture into a probability,
+simulates a whole tournament, and then grades itself honestly against the
+betting market.
 
-It is named after Paul the Octopus, who called the 2010 World Cup from a tank with
-two boxes of mussels. octopaul swaps the mussels for statistics, and unlike Paul it
-shows its work.
+It was run live through the 2026 World Cup. Every forecast was committed to git
+before kickoff, so the record cannot be edited after the fact. Over 75 matches
+it finished level with the market, and the team it made favourite won the
+tournament.
 
-The tournament is over, so the forecasting record is closed and cannot change. What
-you can still do is point it at any past tournament in the archive and watch it
-forecast matches it has never seen. That takes three commands and no API keys, and
-[Getting it running](#getting-it-running) is the whole of it.
+You can point it at any tournament in the data and watch it forecast matches it
+has never seen.
 
-## Getting it running
+**New here? Start with [the notebooks](#the-guided-path).** They go from the raw
+data to building your own idea, explaining the maths as it comes up.
 
-Three commands, no API keys, about 13 MB of download. Tested from a clean clone.
+---
+
+## Fifteen minutes to your first forecast
+
+You need Python 3.12 and [uv](https://docs.astral.sh/uv/). The first download is
+about 7 MB.
 
 ```bash
+git clone <this-repo>
+cd world-cup-predictor
 uv sync
-uv run octopaul setup
-uv run octopaul backtest --year 2018
+uv run worldcup setup core
+uv run worldcup backtest --year 2018
 ```
 
-`setup` downloads the international match archive and checks it. The 2026 fixture
-list ships with the repo. If you already keep the archive somewhere else, point
-`OCTOPAUL_DATA_ROOM` at it and skip the download.
+That last command fits the model on everything up to the day before the 2018
+World Cup, forecasts all 64 matches it has never seen, and scores itself.
 
-## Testing it against past tournaments
-
-The interesting thing to do with a forecaster is aim it at matches it has never
-seen. `octopaul backtest` fits the model on everything up to the day before a
-tournament starts, then scores every match of it. Nothing after the cutoff is
-visible to the fit, and a leakage assert re-checks that after the filter runs.
+**Prefer notebooks?**
 
 ```bash
-uv run octopaul backtest --list "cup"        # what is available
-uv run octopaul backtest --year 2014         # one World Cup
-uv run octopaul backtest --year 2018 2022    # several, plus a pooled summary
-uv run octopaul backtest                     # every World Cup, 1930 to 2026
-uv run octopaul backtest --tournament "Copa América" --year 2024
+uv run jupyter lab notebooks/
 ```
 
-The archive holds 201 tournaments, so Euros, Copa América, the Asian Cup and the
-Africa Cup of Nations all work the same way. Each run compares Elo against three
-Dixon-Coles decay settings and a uniform baseline, prints a calibration table,
-and writes the per-match scores to `data/processed/backtests/`.
+**On Colab?** Open any notebook from `notebooks/`. The first cell clones the
+project, installs it and downloads the data, so there is nothing to set up
+locally.
+
+---
+
+## The guided path
+
+Six notebooks, in order. Each ends where the next begins. Every import is
+explained the first time it appears, and the maths arrives when you need it
+rather than up front.
+
+| # | Notebook | What you build | Maths and ideas |
+|---|---|---|---|
+| 1 | `01_the_data.ipynb` | Load 49,000 matches, measure home advantage yourself | dataframes, base rates |
+| 2 | `02_rating_teams.ipynb` | One strength number per team | logistic function, learning from prediction error |
+| 3 | `03_predicting_a_match.ipynb` | Full scoreline probabilities for any fixture | Poisson processes, maximum likelihood, exponential decay |
+| 4 | `04_simulating_a_tournament.ipynb` | Championship odds for 48 teams | Monte Carlo, law of large numbers, standard error |
+| 5 | `05_was_it_any_good.ipynb` | Grade your own forecasts | proper scoring rules, cross-entropy, calibration |
+| 6 | `06_test_your_own_idea.ipynb` | Add a feature without fooling yourself | leakage, placebo controls, statistical power |
+
+Notebook 2 is where the machine-learning connection lands. The Elo update is
+`new = old + K x (what happened - what we expected)`, the same shape as the
+gradient step that trains a neural network, with `K` playing the part of the
+learning rate. Notebook 5 covers log loss, which is cross-entropy, the loss
+function behind most classifiers you have met.
+
+---
+
+## Where to go next
+
+Once the notebooks make sense, the project branches. Take whichever you like.
+
+### Forecast past tournaments
+
+The archive holds 201 tournaments going back to 1872.
+
+```bash
+uv run worldcup backtest --list "cup"                        # what is available
+uv run worldcup backtest --year 2014                         # one World Cup
+uv run worldcup backtest                                     # all of them, 1930 to 2026
+uv run worldcup backtest --tournament "Copa América" --year 2024
+```
+
+Each run fits before the tournament starts, scores every match, compares Elo
+against three decay settings and a uniform baseline, and prints a calibration
+table.
 
 Pooled over every World Cup from 1930 to 2026, that is 1,049 scoreable matches,
-Dixon-Coles finishes ahead of Elo on Brier by 0.0092 with a standard error of
-0.0063, ahead on RPS, and fractionally behind on log loss. Real but small, which
-is the honest summary of most of this project.
+the goals model beats Elo on Brier by 0.0092 with a standard error of 0.0063,
+wins on RPS, and loses narrowly on log loss. Real, small and mixed, which is the
+honest summary of most of this project.
 
-Early editions field teams with no prior international record. No model can price
-those matches, so they are dropped and the count is printed rather than quietly
-absorbed.
+### Read the experiments
 
-## The honest goal
+`experiments/` holds the eight ideas that were tested, seven of which failed,
+with the code and the evidence for each.
+[`experiments/README.md`](experiments/README.md) says what each one tried, what
+data it needs, and why it did or did not survive.
 
-The point is not to get rich. The betting market is very good, it folds in a huge
-amount of information, and beating it consistently is hard. octopaul's aim is more
-modest and more honest:
+They are kept rather than deleted because a rejected idea you can re-run is
+worth more than a claim that it failed. Several failed for fixable reasons.
 
-- **Be well calibrated.** When it says an outcome has a 30 percent chance, that kind
-  of outcome should happen about 30 percent of the time over the long run.
-- **Find value only where it has a real edge.** It tries to beat the market on the
-  narrow set of matches where it holds a signal the market underweights, not
-  everywhere.
-- **Never edit the record.** Every forecast is timestamped and committed to git
-  before kickoff. The git history is the audit trail. There are no retroactive edits.
-- **Treat a null as a result.** If an idea does not improve the forecast, it gets
-  reported as a failure and left out. Most ideas we tried landed here.
+### See the 2026 record
 
-Each forecast is scored against the betting market, specifically the de-vigged
-consensus odds. De-vigging means taking the bookmaker prices and removing their
-built-in margin so what is left is a fair probability. That is the bar to clear.
+`predictions/` holds every forecast in its own timestamped directory, committed
+before the matches it covers. `predictions/scores_ledger.csv` is the scorecard.
+`docs/retrospective.md` covers the twelve matches that were never forecast,
+clearly labelled as computed after the fact.
 
-## How octopaul compares to the market
+```bash
+uv run worldcup dashboard   # builds and opens a local summary page
+```
 
-The tournament is over. Spain won it, beating Argentina 1-0 in extra time in the
-final on July 19. The last committed forecast before we stepped away had Spain as
-title favorite at 28.5 percent with Argentina second at 26.5, and those two were
-also the model's top two by chance of reaching the final. The number one pick
-lifted the trophy against the number two. That is one tournament, not proof of
-anything, but it is the record.
+---
 
-Predictions were committed before each match and scored afterward into
-[`predictions/scores_ledger.csv`](predictions/scores_ledger.csv). Counting each
-match once, on its first pre-kickoff forecast, and only matches where a market
-price exists, the final tally is 75 matches:
+## Getting more data
 
-| Source | Mean Brier | Individual matchups |
-|---|:---:|:---:|
-| octopaul model | 0.5125 | won 37 of 75 |
-| de-vigged market | 0.5128 | won 38 of 75 |
+Only the core tier is needed to run the model. The rest is for experiments.
 
-Brier score measures how well calibrated a probability was, ranging from 0 for a
-perfect call to 2 for the worst possible one. Lower is better.
+```bash
+uv run worldcup setup --list          # what you have and what it unlocks
+uv run worldcup setup core            # 7 MB, required
+uv run worldcup setup statsbomb       # 380 MB, for the xG and engine experiments
+uv run worldcup setup transfermarkt   # instructions, Kaggle needs an account
+```
 
-The honest framing is that this ended a coin flip. The model finished a hair ahead
-on the mean, the market won one more individual matchup, and the lead changed
-hands almost daily from the opener to the end. Here is why it swung:
+Downloads resume, so an interrupted statsbomb fetch picks up where it stopped.
+Set `WORLDCUP_DATA_ROOM` to keep data outside the repo, which is worth doing on
+Colab if you mount Drive.
 
-- **On upset days the model pulls ahead.** When favorites get held, octopaul gains
-  ground because it never overcommits to a strong team the way the market does. On
-  15 June, 🇪🇸 Spain, 🇧🇪 Belgium, and 🇺🇾 Uruguay were all held to draws, and the
-  model came out ahead on those.
-- **On chalk days the market wins.** When the favorites win comfortably, the
-  market's extra confidence pays off. On 16 June, 🇫🇷 France, 🇳🇴 Norway, and
-  🇦🇷 Argentina all won, and the market scored better on those.
+---
 
-Over 75 matches those two patterns roughly cancelled. We do not claim octopaul
-beat the market. It finished neck and neck with it, which against the best
-public forecaster in the world is the result we set out to defend.
-
-Twelve matches, including both semi-finals and the final, fell on days when
-nothing was committed before kickoff. They are never scored and never backfilled;
-[`docs/retrospective.md`](docs/retrospective.md) shows what the specification
-would have said for each, clearly labeled as computed after the fact.
-
-The chart shows every scored match as the gap between the two Brier scores. A
-filled bar above the line is a match the model called better than the market, an
-outlined bar below it is one the market called better.
-
-![Brier gap per scored match, market minus model](docs/ledger.svg)
-
-The chart below tracks the running mean for each side after every match, so you can
-watch the lead trade back and forth.
-
-![Running mean Brier, model vs market, across scored matches](docs/timeline.svg)
-
-Both images are rebuilt from the ledger by `scripts/build_charts.py`, which runs as
-part of `octopaul daily`. The console summary from `octopaul show` reports a running
-mean across every ledger entry, including re-scored matches from intermediate runs,
-so its headline figure differs slightly from the de-duplicated per-match numbers
-above. Both come from the same CSV.
-
-## How it works
-
-Data flows one direction, from raw inputs to a published forecast. Each stage has
-one job.
+## How the pieces fit
 
 ```mermaid
 flowchart TD
-    A["Ingest<br/>historical results since 1872<br/>2026 schedule and venues<br/>live scores, daily market odds"]
-    B["Team strength<br/>Elo ratings<br/>time-decayed Dixon-Coles"]
-    C["Match engine<br/>scoreline distribution per fixture<br/>altitude adjustment"]
-    D["Tournament Monte Carlo<br/>thousands of full 48-team brackets<br/>FIFA tiebreakers"]
-    E["Scoring<br/>Brier, log loss, RPS<br/>vs de-vigged market"]
-    F["Dashboard<br/>tables, previews, paper-money sheet"]
+    A["Match archive<br/>every international since 1872"]
+    B["Team strength<br/>Elo, Dixon-Coles"]
+    C["One match<br/>probability per scoreline"]
+    D["One tournament<br/>Monte Carlo over the bracket"]
+    E["Scoring<br/>Brier, log loss, calibration"]
 
-    A --> B --> C --> D --> F
+    A --> B --> C --> D
     C --> E
-    A -. live results .-> E
+    A -. what actually happened .-> E
 ```
 
-In plain language:
+Data flows one way. Each stage has one job, and each stage is a notebook.
 
-1. **Pull the history.** octopaul gathers tens of thousands of historical
-   international results going back to 1872, plus the 2026 schedule and squads, the
-   live scoreboard, and a daily snapshot of market odds.
-
-2. **Rate the teams two ways.** Elo is a team strength rating in the style chess
-   uses, where beating a strong team earns more than beating a weak one. Dixon-Coles
-   is a standard goals-based football model that estimates each team's attacking and
-   defensive rates and turns a fixture into a full distribution over scorelines, not
-   just a win, draw, or loss split. Recent matches count more than old ones, which is
-   the time decay.
-
-3. **Build each match.** The match engine turns those rates into scoreline
-   probabilities and applies the one context adjustment that survived testing,
-   altitude, since thin air at a high venue like Mexico City measurably helps the
-   side adapted to it. The knockout machinery adds extra time and a roughly even-odds
-   shootout, with no pretend edge.
-
-4. **Simulate the tournament.** A Monte Carlo runs the entire bracket many thousands
-   of times. Monte Carlo just means estimating the odds of complex events by
-   simulating them over and over and counting how often each thing happens. Counting
-   across all runs gives each team its chance of advancing, reaching each round, and
-   winning the trophy.
-
-5. **Keep score.** Every finished match is scored against what actually happened and
-   against the de-vigged market, then logged to the ledger that never gets edited.
-
-A dashboard and a paper-money sheet sit on top and present the output.
-
-## The honest method
-
-This is the part we are proudest of. Every idea was tested out of sample against
-Dixon-Coles as the baseline, on held-out World Cups, with strict checks so a feature
-could never peek at the result it was trying to predict. An idea was kept only if it
-actually helped. If it did not, we wrote down that it did not and moved on.
-
-### What we tested and rejected
-
-Each of these failed to improve calibration over Dixon-Coles out of sample:
-
-- **Total squad market value.** Using a team's combined transfer value as a strength
-  signal. No gain.
-- **Attack and defence value split.** Breaking that value into forward, midfield, and
-  defensive units instead of one total. No gain.
-- **Dead-rubber motivation.** Whether a team had already qualified or been eliminated
-  before its last group game. No usable lift.
-- **Fatigue.** Club minutes played in the months before the cutoff. Coverage was too
-  thin and Europe-biased to give a reliable signal.
-- **Travel and rest.** Distance from a team's previous venue and days off. No gain.
-- **Heat.** A climate-stress proxy for hot venues. Did not move outcomes beyond plain
-  team strength.
-- **A full event-simulation engine.** A minute-by-minute match simulator that nests
-  Dixon-Coles exactly. It matched the baseline but did not beat it, so it does not
-  ship.
-- **Probability calibration and shrinkage.** Temperature scaling and shrinkage toward
-  base rates layered on top of the model. The model was already well calibrated, so
-  these added nothing.
-
-### What we kept
-
-- **Altitude.** The thin-air advantage at high-elevation venues. It survived a
-  leak-free test on the full match history, recovered the known home-altitude effect
-  at places like La Paz and Quito, and is the one venue effect wired into the live
-  forecast. It only applies above 1,000 metres.
-
-### Promising but unproven
-
-- **Expected goals (xG).** Rating teams on the quality of chances they create rather
-  than on goals alone beat plain goals on every out-of-sample estimate we ran. The
-  sample was too small to confirm, so we are watching it but not relying on it yet.
-
-So the live model is, deliberately, a well-tuned Dixon-Coles plus an altitude
-adjustment plus the tournament simulation around it. That is not a letdown. It is the
-honest finding.
-
-Most of those experiments needed roughly 1.2 GB of squad, transfer and event data
-that the model itself never touches. Carrying that here would mean every reader
-downloads a gigabyte to run code that was tested and set aside, so the experiment
-scripts are not in this tree. They are in the history: `git show v1.0-tournament`
-lists them, and each null result has its own commit explaining what was tried and
-what came back. The ablation harness they all ran through, `eval/ablation.py`, is
-still here, because `backtest` uses it.
-
-## Everything else
-
-| Command | What it does |
-|---|---|
-| `octopaul setup` | download the match archive and check it, run this first |
-| `octopaul backtest` | score the model against a past tournament |
-| `octopaul show` | the latest forecast and the track record against the market |
-| `octopaul predict` | run the Monte Carlo and write a new timestamped forecast |
-| `octopaul score` | score finished fixtures into the ledger |
-| `octopaul validate` | run the data gate that must pass before a modeling run |
-| `octopaul dashboard` | build the static dashboard and open it |
-| `octopaul serve` | a local interactive web dashboard at `http://127.0.0.1:8765` |
-| `octopaul sim` | an exploratory simulation, for poking at scenarios |
-| `octopaul live` | the live scoreboard |
-| `octopaul daily` | the full routine: refresh data, forecast, score, rebuild the dashboard |
-| `octopaul scout <team>` | the LLM injury-news reader for a team |
-| `octopaul update` | refresh the match archive to the latest upstream |
-| `octopaul keys` | check which optional API keys are set |
-
-After a `daily` run, commit the `predictions/` directory. The git timestamp is the
-proof that the forecast was published before kickoff.
-
-## Bring your own API keys
-
-Core forecasting needs no keys. Two optional features use keys you supply yourself in
-a `.env` file in the repo root:
-
-- **`GROQ_API_KEY`** turns on `octopaul scout`, the web-search reader that pulls
-  injury and lineup news into structured records. Free key at
-  [console.groq.com](https://console.groq.com).
-- **`THE_ODDS_API_KEY`** turns on live market odds in the money sheet. Free key at
-  [the-odds-api.com](https://the-odds-api.com).
-
-Copy [`.env.example`](.env.example) to `.env` and fill in whichever you want. The
-`.env` file is gitignored and keys are never committed.
+---
 
 ## Layout
 
 ```
-src/octopaul/ingest/      the only path to the data, plus live scores
-src/octopaul/models/      Elo and Dixon-Coles
-src/octopaul/features/    venue elevation and the altitude adjustment
-src/octopaul/eval/        scoring metrics, market check, ablation harness
-src/octopaul/tournament/  group tiebreakers, third-place table, bracket
-src/octopaul/intel/       the LLM scout, which reads news and never computes a number
-scripts/                  setup, backtest, prediction runner, dashboard, charts
-data/schedule/            the 2026 fixture list, committed, 40 KB
-data/raw/                 the match archive, downloaded by setup, gitignored
-predictions/              every committed forecast and scores_ledger.csv
-docs/design.md            the architecture spec written before any of it existed
-docs/retrospective.md     post-hoc reads on the matches never forecast, labelled
-docs/ledger.svg           per-match Brier gap chart, rebuilt by build_charts.py
-docs/timeline.svg         the running-mean lead-change chart, same script
+notebooks/            the guided path, start here
+experiments/          the eight ideas that were tested, and their verdicts
+src/worldcup/
+  ingest/             the only code that touches raw files
+  models/             Elo and Dixon-Coles
+  features/           venue elevation and the altitude adjustment
+  tournament/         group tiebreakers, third-place table, bracket
+  eval/               scoring metrics and the experiment harness
+  intel/              an optional language-model news reader
+scripts/              setup, backtest, forecast runner, dashboard
+data/schedule/        2026 fixtures, committed, 40 KB
+data/raw/             downloaded, gitignored
+predictions/          the committed 2026 forecasts and the scorecard
+docs/design.md        the architecture spec, written before any of it existed
 ```
+
+---
+
+## What it actually found
+
+Worth stating plainly, because write-ups of projects like this usually skip it.
+
+**Kept:** altitude. Thin air at high venues hurts the side that climbed to get
+there. It survived a leak-free test and recovered the known effect at La Paz and
+Quito without being told about them.
+
+**Rejected:** squad market value, attack and defence splits, dead-rubber
+motivation, fatigue, travel and rest, heat, a minute-by-minute match engine, and
+post-hoc calibration. Seven ideas, no gain.
+
+**Unproven but promising:** expected goals beat plain goal counts on every
+out-of-sample estimate and never cleared significance, because the event data
+covers only 128 matches. The best starting point if you want to extend this.
+
+So the live model is a well-tuned goals model plus one venue adjustment. That is
+not a disappointment, it is the finding.
+
+---
 
 ## Tests
 
@@ -301,6 +200,15 @@ docs/timeline.svg         the running-mean lead-change chart, same script
 uv run pytest
 ```
 
-The tournament-format logic, meaning the group tiebreakers, the third-place mapping,
-extra time, and shootouts, is exhaustively unit-tested before any simulation is
-trusted. The data gate must pass before every modeling run.
+The tournament-format logic, meaning group tiebreakers, the third-place mapping,
+extra time and shootouts, is tested exhaustively before any simulation is
+trusted. A wrong tiebreaker silently corrupts every number downstream.
+
+---
+
+## Data sources
+
+- International results: [martj42/international_results](https://github.com/martj42/international_results), CC0
+- 2026 fixtures and venues: [openfootball](https://github.com/openfootball/worldcup), public domain
+- Event data, optional: [StatsBomb open-data](https://github.com/statsbomb/open-data), free with attribution
+- Player data, optional: [davidcariboo/player-scores](https://www.kaggle.com/datasets/davidcariboo/player-scores) on Kaggle

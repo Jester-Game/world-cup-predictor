@@ -1,4 +1,4 @@
-"""Build dashboard/index.html, a single-file, dependency-free view of octopaul.
+"""Build dashboard/index.html, a single-file, dependency-free view of worldcup.
 
 One dark panel: track record (model vs market), tournament forecast, upcoming
 match probabilities, and model config. Reads only committed/derived artifacts.
@@ -12,8 +12,8 @@ from pathlib import Path
 
 import polars as pl
 
-from octopaul.config import PREDICTIONS, PROJECT_ROOT
-from octopaul.tournament.names import flagged
+from worldcup.config import PREDICTIONS, PROJECT_ROOT
+from worldcup.tournament.names import flagged
 
 OUT = PROJECT_ROOT / "dashboard" / "index.html"
 
@@ -165,7 +165,7 @@ def _all_matches_section(pred_dir) -> str:
     """Every tournament match, played or not: the published call, the result,
     and an honest verdict. Reads martj42 for the full list, the ledger for
     scores, and each forecast run for the probabilities it published."""
-    from octopaul.ingest import results as results_mod
+    from worldcup.ingest import results as results_mod
 
     res = results_mod.load_results()
     wc = res.filter(
@@ -391,9 +391,9 @@ market snapshot. The full match-by-match story is in the Every match table below
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>octopaul</title><style>{CSS}</style></head>
+<title>worldcup</title><style>{CSS}</style></head>
 <body><main>
-<h1>octopaul</h1>
+<h1>worldcup</h1>
 <p class="meta">World Cup 2026 forecasting system, forecast <code>{pred_dir.name}</code>,
 data through <code>{meta["data_cutoff_date"]}</code>,
 {meta["sims"]:,} simulations, git <code>{meta["git_head"][:10]}</code></p>
@@ -472,7 +472,7 @@ def _bracket_section(pred_dir) -> str:
 def _static_note() -> str:
     return (
         '\n<h2>Interactive mode</h2>\n<section><p class="note">This is the static '
-        "snapshot. Run <code>octopaul serve</code> for the live ESPN scoreboard, "
+        "snapshot. Run <code>worldcup serve</code> for the live ESPN scoreboard, "
         "saved odds, player search, the LLM scout, exploratory simulations, and "
         "the operations log.</p></section>"
     )
@@ -500,7 +500,7 @@ def _dynamic_panels() -> str:
 <h2>Exploratory simulation</h2>
 <section><div class="controls">
 <input id="nsims" value="5000" size="8"><button id="simbtn">Run Monte Carlo</button>
-<span class="note">exploratory only, the committed record comes from octopaul predict</span></div>
+<span class="note">exploratory only, the committed record comes from worldcup predict</span></div>
 <div id="simout"></div></section>
 
 <h2>Operations log</h2>

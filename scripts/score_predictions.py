@@ -18,12 +18,12 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-from octopaul.config import PREDICTIONS
-from octopaul.eval.metrics import brier, devig_proportional, log_loss, rps
-from octopaul.eval.odds import latest_snapshot
-from octopaul.ingest import results as results_mod
-from octopaul.ingest.live import _pair_within, current_played
-from octopaul.tournament.names import to_martj42
+from worldcup.config import PREDICTIONS
+from worldcup.eval.metrics import brier, devig_proportional, log_loss, rps
+from worldcup.eval.odds import latest_snapshot
+from worldcup.ingest import results as results_mod
+from worldcup.ingest.live import _pair_within, current_played
+from worldcup.tournament.names import to_martj42
 
 LEDGER_PATH = PREDICTIONS / "scores_ledger.csv"
 KEY = ("prediction_ts", "date", "home", "away")
@@ -94,8 +94,8 @@ def market_probs(
 
 def _kickoff_lookup() -> dict[frozenset, str]:
     """(unordered martj42 team pair) -> kickoff_utc ISO string, from the schedule."""
-    from octopaul.ingest.schedule import load_matches
-    from octopaul.tournament.names import to_martj42
+    from worldcup.ingest.schedule import load_matches
+    from worldcup.tournament.names import to_martj42
 
     out: dict[frozenset, str] = {}
     for m in load_matches().iter_rows(named=True):

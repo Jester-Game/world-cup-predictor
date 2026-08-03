@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>octopaul</title><style>
+<title>worldcup</title><style>
 :root {
   --bg: #101214; --panel: #16191c; --line: rgba(255,255,255,0.07);
   --text: #d7dadd; --dim: #8a9097; --accent: #4fa3ff; --warn: #e0a44c;
@@ -67,7 +67,7 @@ button:disabled { opacity: 0.5; cursor: wait; }
 #log .c { color: var(--accent); }
 </style></head>
 <body><main>
-<h1>octopaul</h1>
+<h1>worldcup</h1>
 <p class="meta">World Cup 2026 forecasting system, forecast <code>2026-07-08T06:42Z</code>,
 data through <code>2026-07-07</code>,
 20,000 simulations, git <code>0d9592cb7b</code></p>
@@ -136,7 +136,7 @@ and final rows appear once their matchups are set.</p></section>
 
 
 <h2>Interactive mode</h2>
-<section><p class="note">This is the static snapshot. Run <code>octopaul serve</code> for the live ESPN scoreboard, saved odds, player search, the LLM scout, exploratory simulations, and the operations log.</p></section>
+<section><p class="note">This is the static snapshot. Run <code>worldcup serve</code> for the live ESPN scoreboard, saved odds, player search, the LLM scout, exploratory simulations, and the operations log.</p></section>
 
 <h2>Model</h2>
 <section><p class="note">Dixon-Coles (time-decayed, xi=0.0018, trained on martj42 >= 2015) score matrices for all matches; group stage settled with FIFA tiebreakers and official Annexe C third-place allocation; knockouts neutral-ground except when a venue-country host nation (per the fixed per-match schedule venues) is playing, in which case the host gets DC home advantage; 90-minute draws resolved by an Elo-expected-score Bernoulli coin (eloratings.net-style Elo through today).</p>

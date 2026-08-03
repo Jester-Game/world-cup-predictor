@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from octopaul.eval import live_calibration as lc
+from worldcup.eval import live_calibration as lc
 
 
 def test_temper_identity_at_one():

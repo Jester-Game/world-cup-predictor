@@ -4,7 +4,7 @@ import datetime as dt
 
 import polars as pl
 
-from octopaul.ingest.live import ESPN_SCHEMA, current_results
+from worldcup.ingest.live import ESPN_SCHEMA, current_results
 
 _RES_SCHEMA = {
     "date": pl.Date, "home_team": pl.Utf8, "away_team": pl.Utf8,

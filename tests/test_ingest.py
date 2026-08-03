@@ -1,6 +1,6 @@
 """Smoke tests for the two data sources the model actually reads."""
 
-from octopaul.ingest import results, schedule
+from worldcup.ingest import results, schedule
 
 
 def test_results_load_and_split():

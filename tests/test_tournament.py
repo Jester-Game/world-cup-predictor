@@ -13,9 +13,9 @@ import numpy as np
 import polars as pl
 import pytest
 
-from octopaul.ingest.schedule import load_groups, load_matches
-from octopaul.tournament import bracket
-from octopaul.tournament.bracket import (
+from worldcup.ingest.schedule import load_groups, load_matches
+from worldcup.tournament import bracket
+from worldcup.tournament.bracket import (
     GROUPS,
     ThirdSlot,
     advance,
@@ -26,7 +26,7 @@ from octopaul.tournament.bracket import (
     resolve_r32,
     third_place_slots,
 )
-from octopaul.tournament.groups import group_table, rank_key, settle_group
+from worldcup.tournament.groups import group_table, rank_key, settle_group
 
 
 def _record(team, points=0, gd=0, gf=0):

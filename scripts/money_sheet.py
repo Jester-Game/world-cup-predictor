@@ -15,12 +15,12 @@ from pathlib import Path
 
 import polars as pl
 
-from octopaul.config import PREDICTIONS, PROCESSED
+from worldcup.config import PREDICTIONS, PROCESSED
 
 
 def _to_martj42(name: str) -> str:
     try:
-        from octopaul.tournament.names import to_martj42
+        from worldcup.tournament.names import to_martj42
 
         return to_martj42(name)
     except Exception:

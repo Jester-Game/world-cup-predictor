@@ -6,7 +6,7 @@ import time
 import polars as pl
 import pytest
 
-from octopaul.models.elo import compute_elo, expected_score, goal_multiplier, k_factor
+from worldcup.models.elo import compute_elo, expected_score, goal_multiplier, k_factor
 
 
 def test_expected_score_symmetry_neutral():

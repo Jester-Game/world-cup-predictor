@@ -1,4 +1,4 @@
-# octopaul, design spec
+# World Cup Predictor, design spec
 
 *Agreed 2026-06-10 (tournament eve). Target: full layered system live before the
 Round of 32 on June 28. Baselines live during group stage to accumulate scored matches.*

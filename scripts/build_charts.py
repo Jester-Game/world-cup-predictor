@@ -10,9 +10,9 @@ import sys
 
 import polars as pl
 
-from octopaul.config import PREDICTIONS, PROJECT_ROOT
-from octopaul.ingest.schedule import load_matches
-from octopaul.tournament.names import to_martj42
+from worldcup.config import PREDICTIONS, PROJECT_ROOT
+from worldcup.ingest.schedule import load_matches
+from worldcup.tournament.names import to_martj42
 
 OUT = PROJECT_ROOT / "docs"
 FONT = "Helvetica, Arial, sans-serif"

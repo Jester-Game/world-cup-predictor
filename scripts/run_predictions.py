@@ -1,4 +1,4 @@
-"""octopaul official forecast: Monte Carlo over the full 2026 World Cup.
+"""worldcup official forecast: Monte Carlo over the full 2026 World Cup.
 
 Elo through today + time-decayed Dixon-Coles, then --sims tournament simulations
 (groups -> Annexe C thirds -> R32 -> ... -> final), writing predictions/<UTC>/.
@@ -25,18 +25,18 @@ import time
 import numpy as np
 import polars as pl
 
-from octopaul.config import PREDICTIONS, PROJECT_ROOT
-from octopaul.eval import live_calibration
-from octopaul.features import venue
-from octopaul.ingest import live
-from octopaul.ingest import results as results_mod
-from octopaul.ingest import schedule as schedule_mod
-from octopaul.models import dixon_coles
-from octopaul.models.elo import compute_elo, expected_score
-from octopaul.tournament import bracket
-from octopaul.tournament import names
-from octopaul.tournament.groups import settle_group
-from octopaul.tournament.names import group_teams
+from worldcup.config import PREDICTIONS, PROJECT_ROOT
+from worldcup.eval import live_calibration
+from worldcup.features import venue
+from worldcup.ingest import live
+from worldcup.ingest import results as results_mod
+from worldcup.ingest import schedule as schedule_mod
+from worldcup.models import dixon_coles
+from worldcup.models.elo import compute_elo, expected_score
+from worldcup.tournament import bracket
+from worldcup.tournament import names
+from worldcup.tournament.groups import settle_group
+from worldcup.tournament.names import group_teams
 
 STAGES = ("advance_r32", "r16", "qf", "sf", "final", "champion")
 MAX_GOALS = 10
@@ -648,7 +648,7 @@ def write_formal_outputs(
                 f"market de-vigged). The model is {lead} the market."
             )
 
-    md = f"""# octopaul forecast · {out_dir.name}
+    md = f"""# worldcup forecast · {out_dir.name}
 
 Data through **{meta["data_cutoff_date"]}** · {meta["sims"]:,} simulations · commit `{meta["git_head"][:10]}`
 

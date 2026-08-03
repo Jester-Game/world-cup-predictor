@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from octopaul.features.venue import altitude_goal_delta
+from worldcup.features.venue import altitude_goal_delta
 
 
 def test_sea_level_venue_is_zero():
@@ -28,7 +28,7 @@ def test_altitude_adapted_visitor_gains():
 
 
 def test_dc_lambda_delta_shifts_outcome(tmp_path):
-    from octopaul.models import dixon_coles
+    from worldcup.models import dixon_coles
 
     dc = dixon_coles.fit()
     teams = dc.teams[:2]

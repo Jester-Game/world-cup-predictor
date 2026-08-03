@@ -1,17 +1,17 @@
 """Data gate: load every source the model reads, check hard invariants, report.
 
 Exit code 1 on any failure so this can gate CI or a daily run. The model reads
-two sources, both fetched by `octopaul setup`: martj42 international results and
+two sources, both fetched by `worldcup setup`: martj42 international results and
 the openfootball 2026 schedule.
 
-Run: uv run octopaul validate
+Run: uv run worldcup validate
 """
 
 import sys
 
 import polars as pl
 
-from octopaul.ingest import results, schedule
+from worldcup.ingest import results, schedule
 
 FAILURES: list[str] = []
 
@@ -23,7 +23,7 @@ def check(name: str, ok: bool, detail: str) -> None:
 
 
 def main() -> int:
-    print("=== octopaul data gate ===\n")
+    print("=== worldcup data gate ===\n")
 
     print("martj42 international results")
     res = results.load_results()
@@ -65,7 +65,7 @@ def main() -> int:
 
     print(f"\n=== {'ALL CHECKS PASSED' if not FAILURES else 'FAILED: ' + ', '.join(FAILURES)} ===")
     if FAILURES:
-        print("If data is missing, run: uv run octopaul setup")
+        print("If data is missing, run: uv run worldcup setup")
     return 1 if FAILURES else 0
 
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import polars as pl
 
-from octopaul.eval.metrics import devig_proportional
+from worldcup.eval.metrics import devig_proportional
 
 
 def _load_script():

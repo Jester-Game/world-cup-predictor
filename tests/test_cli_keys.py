@@ -3,8 +3,8 @@
 Offline only, no network and no real keys.
 """
 
-import octopaul.cli as cli
-from octopaul.config import get_key
+import worldcup.cli as cli
+from worldcup.config import get_key
 
 
 def test_get_key_reads_env_file(tmp_path):
@@ -45,7 +45,7 @@ def test_get_key_blank_env_file_value_is_none(tmp_path, monkeypatch):
 def test_keys_command_runs_with_no_keys(tmp_path, monkeypatch, capsys):
     # The keys command must never crash and never print a value.
     monkeypatch.setattr(cli, "PROJECT_ROOT", tmp_path)  # no .env here
-    monkeypatch.setattr("octopaul.config.PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr("worldcup.config.PROJECT_ROOT", tmp_path)
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.delenv("THE_ODDS_API_KEY", raising=False)
     rc = cli.cmd_keys()
@@ -75,7 +75,7 @@ def test_sim_arg_parsing_defaults(monkeypatch):
         return 0
 
     monkeypatch.setattr(cli, "cmd_sim", fake_sim)
-    monkeypatch.setattr(cli.sys, "argv", ["octopaul", "sim"])
+    monkeypatch.setattr(cli.sys, "argv", ["worldcup", "sim"])
     try:
         cli.main()
     except SystemExit:
@@ -92,7 +92,7 @@ def test_sim_arg_parsing_overrides(monkeypatch):
         return 0
 
     monkeypatch.setattr(cli, "cmd_sim", fake_sim)
-    monkeypatch.setattr(cli.sys, "argv", ["octopaul", "sim", "--sims", "800", "--seed", "7"])
+    monkeypatch.setattr(cli.sys, "argv", ["worldcup", "sim", "--sims", "800", "--seed", "7"])
     try:
         cli.main()
     except SystemExit:

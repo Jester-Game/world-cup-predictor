@@ -1,5 +1,5 @@
 [project]
-name = "octopaul"
+name = "worldcup"
 version = "0.1.0"
 description = "Layered, auditable World Cup 2026 forecasting system"
 readme = "README.md"
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-octopaul = "octopaul.cli:main"
+worldcup = "worldcup.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.11,<0.12.0"]

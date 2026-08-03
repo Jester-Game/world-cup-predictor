@@ -14,13 +14,13 @@ import sys
 
 import polars as pl
 
-from octopaul.config import PREDICTIONS, PROJECT_ROOT
-from octopaul.eval.metrics import brier
-from octopaul.features import venue
-from octopaul.ingest import results as results_mod
-from octopaul.models import dixon_coles
-from octopaul.models.elo import compute_elo, expected_score
-from octopaul.tournament.names import flagged
+from worldcup.config import PREDICTIONS, PROJECT_ROOT
+from worldcup.eval.metrics import brier
+from worldcup.features import venue
+from worldcup.ingest import results as results_mod
+from worldcup.models import dixon_coles
+from worldcup.models.elo import compute_elo, expected_score
+from worldcup.tournament.names import flagged
 
 KO_START = dt.date(2026, 6, 28)
 

@@ -5,8 +5,8 @@ Run sparingly. The free tier is 500 requests/month and each call spends 2.
 
 import numpy as np
 
-from octopaul.eval.metrics import devig_proportional
-from octopaul.eval.odds import fetch_h2h, fetch_outrights
+from worldcup.eval.metrics import devig_proportional
+from worldcup.eval.odds import fetch_h2h, fetch_outrights
 
 
 def outright_favorites(outrights: list, top_n: int = 10) -> list[tuple[str, float, int]]:

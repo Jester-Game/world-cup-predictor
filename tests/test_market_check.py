@@ -7,8 +7,8 @@ import json
 import polars as pl
 import pytest
 
-from octopaul.eval import market_check
-from octopaul.eval.odds import latest_snapshot
+from worldcup.eval import market_check
+from worldcup.eval.odds import latest_snapshot
 
 
 def _write_snapshot(tmp_path, books):
@@ -166,7 +166,7 @@ def test_real_market_devigs_to_one(real_market):
 
 
 def test_real_structural_flags_clean(real_market, real_model):
-    from octopaul.ingest import results as results_mod
+    from worldcup.ingest import results as results_mod
 
     meta = json.loads((market_check.latest_predictions_dir() / "meta.json").read_text())
     # All WC2026 group matches (played or upcoming), so the host check is robust
@@ -186,7 +186,7 @@ def test_real_upcoming_covers_forecast_window():
     forecast legitimately stops covering yesterday's matches, so pinning
     calendar dates here would rot daily (it did: originally pinned to the
     June 11 opening days)."""
-    from octopaul.ingest import schedule as schedule_mod
+    from worldcup.ingest import schedule as schedule_mod
 
     pred_dir = market_check.latest_predictions_dir()
     forecast_date = dt.date.fromisoformat(pred_dir.name[:10])

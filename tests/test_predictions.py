@@ -8,7 +8,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from octopaul.tournament import names
+from worldcup.tournament import names
 
 SCORELINES_RE = re.compile(r"^\d+-\d+:\d+\.\d%(\|\d+-\d+:\d+\.\d%){2}$")
 

@@ -1,4 +1,4 @@
-# octopaul forecast · 2026-07-02T06:50Z
+# worldcup forecast · 2026-07-02T06:50Z
 
 Data through **2026-07-01** · 20,000 simulations · commit `fd2a9ecb66`
 

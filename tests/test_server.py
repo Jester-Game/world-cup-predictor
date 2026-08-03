@@ -2,8 +2,8 @@
 
 import json
 
-import octopaul.oplog as oplog
-from octopaul.server import latest_odds_summary
+import worldcup.oplog as oplog
+from worldcup.server import latest_odds_summary
 
 
 def test_oplog_roundtrip(tmp_path, monkeypatch):
@@ -44,4 +44,4 @@ def test_dynamic_dashboard_has_panels_and_no_innerhtml():
         assert marker in html
     assert "innerHTML" not in html  # DOM-methods-only contract
     static = bd.build(dynamic=False)
-    assert "/api/scout" not in static and "octopaul serve" in static
+    assert "/api/scout" not in static and "worldcup serve" in static

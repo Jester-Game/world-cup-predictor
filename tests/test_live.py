@@ -1,4 +1,4 @@
-"""octopaul.ingest.live merge logic, fully synthetic, no network calls.
+"""worldcup.ingest.live merge logic, fully synthetic, no network calls.
 
 current_played() and _parse_scoreboard() are exercised with hand-built
 frames/payloads so the precedence rules (martj42 wins, fixture inheritance,
@@ -12,7 +12,7 @@ import datetime as dt
 import polars as pl
 import pytest
 
-from octopaul.ingest import live
+from worldcup.ingest import live
 
 MARTJ42_SCHEMA = {
     "date": pl.Date,

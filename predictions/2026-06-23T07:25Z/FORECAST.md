@@ -1,4 +1,4 @@
-# octopaul forecast: 2026-06-23T07:25Z
+# worldcup forecast: 2026-06-23T07:25Z
 
 `git 5d4da38283` · data through **2026-06-22** · 20,000 simulations · seed 42
 
