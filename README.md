@@ -20,6 +20,10 @@ data to building your own idea, explaining the maths as it comes up.
 
 ---
 
+![Brier gap per match against the betting market](docs/img/ledger.png)
+
+*Per-match Brier gap against the de-vigged betting market over 75 scored matches. The model was better in 37 of 75, and the mean gap was +0.0004.*
+
 ## Fifteen minutes to your first forecast
 
 You need Python 3.12 and [uv](https://docs.astral.sh/uv/). The first download is
